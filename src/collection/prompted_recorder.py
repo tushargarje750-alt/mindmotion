@@ -38,7 +38,9 @@ from src.calibration.gaze_calibration import (
     save_calibration_with_report,
 )
 from src.collection.planning import Trial, plan_trials
-from src.collection.recording import RecordingBuffer, is_valid_participant_id, next_session_id
+from src.collection.recording import (
+    RecordingBuffer, frame_rate_report, is_valid_participant_id, next_session_id,
+)
 from src.collection.runner import FrameLabel, TimedItem, run_plan
 from src.collection.screen import BLUE, GREEN, GREY, KEY_SPACE, QUIT_KEYS, WHITE, CollectionScreen
 
@@ -176,6 +178,7 @@ def main() -> int:
         return 1
     status = "complete" if completed else "stopped early"
     print(f"Session {session} {status}: {trials_done} trials, {len(buffer)} frames saved to {path}")
+    print(frame_rate_report(buffer.rows(), config["collection"]["min_ok_fps"]))
     print("Next: python -m src.dataset.build_dataset")
     return 0
 

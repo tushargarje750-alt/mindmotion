@@ -289,3 +289,17 @@ def test_preview_draws_camera_view_and_status() -> None:
     before = canvas.copy()
     screen.preview(canvas)
     assert (canvas != before).any()
+
+
+def test_frame_rate_report_warns_about_slow_trials() -> None:
+    from src.collection.recording import active_frame_rates, frame_rate_report
+
+    def rows(trial: int, fps: float) -> list[dict]:
+        return [{"meta_phase": "active", "meta_trial": trial, "meta_step": -1,
+                 "meta_timestamp_ms": int(i * 1000 / fps)} for i in range(int(3 * fps))]
+
+    data = rows(0, 30) + rows(1, 10)
+    rates = sorted(active_frame_rates(data))
+    assert rates[0] == pytest.approx(10, rel=0.05) and rates[1] == pytest.approx(30, rel=0.05)
+    assert "Warning" in frame_rate_report(data, minimum_ok_fps=12)
+    assert "Warning" not in frame_rate_report(rows(0, 30), minimum_ok_fps=12)

@@ -9,8 +9,11 @@ A single frame is a snapshot. Many intents are defined by *change over time*:
 * ``cancel``     = the head turning left-right-left (a shake),
 * ``confused``   = the eyes jumping between screen zones.
 
-So we slide a window of ~1 second (30 frames) over the recording, moving
-it forward 5 frames at a time ("stride"). Each window becomes ONE sample
+So we slide a window of 1 second over the recording, moving it forward
+~1/6 second at a time ("stride"). Windows are measured in TIME, not in
+frames: the camera rate drops (e.g. from 30 to 15 frames per second)
+whenever MediaPipe has to search for a lost hand, and a frame-based
+window would then cover twice as much time. Each window becomes ONE sample
 for the classifier, described by:
 
 1. **Summary statistics** of every per-frame feature over the window:
@@ -156,15 +159,58 @@ def summary_statistics(frames: pd.DataFrame) -> dict[str, float]:
 # ----------------------------------------------------------------------
 
 
+def resample_runs(
+    times_s: np.ndarray, values: np.ndarray, valid: np.ndarray,
+    step_s: float, max_gap_s: float,
+) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Sample a signal on a fixed clock: about one frame every ``step_s`` seconds.
+
+    Why: detector jitter is roughly the same on every frame. Measured
+    between neighbouring frames, that jitter divided by a tiny time step
+    looks like fast motion, and how fast depends on the frame rate (at
+    30 fps the step is half as long as at 15 fps, so jitter looks twice as
+    fast). Instead, for each tick of a 0.1 s clock we pick the real frame
+    closest to that tick. Every picked frame carries the same amount of
+    jitter at any frame rate, and the time between picks is always ~0.1 s.
+    (Interpolating between frames would average their jitter, which
+    happens more at some frame rates than others, so we avoid it.)
+
+    Valid frames are split into separate *runs* wherever there is a gap
+    longer than ``max_gap_s`` (e.g. the hand left the frame); motion is
+    never measured across such a gap.
+
+    Args:
+        values: Shape (n,) or (n, d).
+    Returns:
+        One ``(times, values)`` pair per run; values have shape (m, d).
+    """
+    times, signal = times_s[valid], np.asarray(values, dtype=np.float64)[valid]
+    if signal.ndim == 1:
+        signal = signal[:, None]
+    if len(times) < 2:
+        return []
+    breaks = np.where(np.diff(times) > max_gap_s)[0] + 1
+    runs = []
+    for run_times, run_values in zip(np.split(times, breaks), np.split(signal, breaks)):
+        if len(run_times) < 2 or run_times[-1] - run_times[0] < step_s:
+            continue
+        ticks = np.arange(run_times[0], run_times[-1] + 1e-9, step_s)
+        nearest = np.abs(run_times[None, :] - ticks[:, None]).argmin(axis=1)
+        nearest = np.unique(nearest)          # never pick the same frame twice
+        if len(nearest) >= 2:
+            runs.append((run_times[nearest], run_values[nearest]))
+    return runs
+
+
 def hand_motion_features(
-    tip_x: np.ndarray, tip_y: np.ndarray, present: np.ndarray, times_s: np.ndarray
+    tip_x: np.ndarray, tip_y: np.ndarray, present: np.ndarray, times_s: np.ndarray,
+    step_s: float, max_gap_s: float,
 ) -> dict[str, float]:
     """Speed, acceleration, path length and direction of the index fingertip.
 
     Positions are image coordinates (0..1, x towards the user's right,
-    y downwards). Velocity is computed only between two *consecutive*
-    frames where the hand was present, and divided by the real time
-    between them (frames are not always exactly 1/30 s apart).
+    y downwards). Motion is measured on the fixed clock of
+    :func:`resample_runs`, so the values mean the same at any frame rate.
     """
     features = {
         "hand_index_speed_mean": 0.0, "hand_index_speed_max": 0.0,
@@ -172,28 +218,25 @@ def hand_motion_features(
         "hand_move_dir_x": 0.0, "hand_move_dir_y": 0.0,
         "hand_vertical_velocity_mean": 0.0,
     }
-    both_present = present[1:] & present[:-1]
-    dt = np.diff(times_s)
-    usable = both_present & (dt > 0)
-    if not usable.any():
+    runs = resample_runs(times_s, np.column_stack([tip_x, tip_y]), present, step_s, max_gap_s)
+    if not runs:
         return features
 
-    dx = np.diff(tip_x)[usable]
-    dy = np.diff(tip_y)[usable]
-    step_time = dt[usable]
-    step_length = np.hypot(dx, dy)
-    speed = step_length / step_time
+    # Displacement and real time between consecutive picked frames, per run.
+    moves = [np.diff(points, axis=0) for _, points in runs]
+    gaps = [np.diff(times) for times, _ in runs]
+    speeds = [np.hypot(m[:, 0], m[:, 1]) / g for m, g in zip(moves, gaps)]
 
-    features["hand_index_speed_mean"] = float(speed.mean())
-    features["hand_index_speed_max"] = float(speed.max())
-    features["hand_path_length"] = float(step_length.sum())
+    all_moves, all_gaps, all_speeds = np.vstack(moves), np.concatenate(gaps), np.concatenate(speeds)
+    features["hand_index_speed_mean"] = float(all_speeds.mean())
+    features["hand_index_speed_max"] = float(all_speeds.max())
+    features["hand_path_length"] = float(np.hypot(all_moves[:, 0], all_moves[:, 1]).sum())
     # Positive = moving down (image y grows downwards) -> scroll direction.
-    features["hand_vertical_velocity_mean"] = float((dy / step_time).mean())
+    features["hand_vertical_velocity_mean"] = float((all_moves[:, 1] / all_gaps).mean())
 
-    if len(speed) > 1:
-        features["hand_index_accel_mean"] = float(
-            np.abs(np.diff(speed)).mean() / step_time.mean()
-        )
+    accelerations = [np.abs(np.diff(v)) / g[1:] for v, g in zip(speeds, gaps) if len(v) >= 2]
+    if accelerations:
+        features["hand_index_accel_mean"] = float(np.concatenate(accelerations).mean())
 
     # Net movement direction as a unit vector (first -> last present frame).
     present_x, present_y = tip_x[present], tip_y[present]
@@ -205,13 +248,28 @@ def hand_motion_features(
     return features
 
 
+def frame_durations(times_s: np.ndarray) -> np.ndarray:
+    """How long each frame 'lasts': the time until the next frame.
+
+    The last frame gets the typical (median) frame duration. Summing these
+    over selected frames gives a duration in SECONDS, which stays correct
+    when the frame rate changes.
+    """
+    if len(times_s) < 2:
+        return np.zeros(len(times_s))
+    gaps = np.diff(times_s)
+    return np.append(gaps, np.median(gaps))
+
+
 def pinch_features(
-    distance: np.ndarray, present: np.ndarray, threshold: float, name: str
+    distance: np.ndarray, present: np.ndarray, times_s: np.ndarray,
+    threshold: float, name: str,
 ) -> dict[str, float]:
     """How long and how often a pinch was closed in the window.
 
-    * ``duration``: number of frames with the fingers closer than ``threshold``.
-      A click has a short duration, a drag a long one.
+    * ``duration``: SECONDS with the fingers closer than ``threshold``.
+      A click has a short duration, a drag a long one. Measured in seconds
+      (not frames) so it means the same at 15 or 30 frames per second.
     * ``events``: number of *closing* moments (open -> closed). One click = 1.
 
     Frames without a hand count as "not pinching".
@@ -219,7 +277,7 @@ def pinch_features(
     closed = present & (distance < threshold)
     closing = (~closed[:-1]) & closed[1:]
     return {
-        f"hand_pinch_{name}_duration": float(closed.sum()),
+        f"hand_pinch_{name}_duration": float(frame_durations(times_s)[closed].sum()),
         f"hand_pinch_{name}_events": float(closing.sum()),
     }
 
@@ -229,23 +287,9 @@ def pinch_features(
 # ----------------------------------------------------------------------
 
 
-def moving_average(values: np.ndarray, length: int) -> np.ndarray:
-    """Smooth a signal by averaging each point with its neighbours.
-
-    Landmark-based angles jitter by about a degree from frame to frame.
-    Differences between frames (velocities) amplify that jitter a lot, so
-    we low-pass filter the signal first. ``mode="valid"`` drops the ends
-    where the full averaging window does not fit.
-    """
-    if length <= 1 or len(values) < length:
-        return values
-    kernel = np.ones(length) / length
-    return np.convolve(values, kernel, mode="valid")
-
-
 def oscillation_score(
     angle_deg: np.ndarray, present: np.ndarray, times_s: np.ndarray,
-    min_speed: float, smoothing: int = 1,
+    min_speed: float, step_s: float, max_gap_s: float,
 ) -> float:
     """Score for a back-and-forth head movement (nod or shake).
 
@@ -255,24 +299,20 @@ def oscillation_score(
     * the standard deviation of the angle (how large the movement is), and
     * the number of direction reversals of the angular velocity.
 
-    The angle is smoothed first, and only velocities faster than
-    ``min_speed`` (deg/s) count, so tiny jitter does not produce fake
+    Velocity is measured on the fixed clock of :func:`resample_runs`
+    (every ``step_s`` seconds), and only velocities faster than
+    ``min_speed`` (deg/s) count, so detector jitter does not produce fake
     reversals. A still head scores near 0.
     """
-    angle, times = angle_deg[present], times_s[present]
+    angle = angle_deg[present]
     if len(angle) < 3:
         return 0.0
-    angle = moving_average(angle, smoothing)
-    times = moving_average(times, smoothing)
-    if len(angle) < 3:
-        return 0.0
-    dt = np.diff(times)
-    dt[dt <= 0] = np.nan
-    velocity = np.diff(angle) / dt
-    fast = velocity[np.abs(np.nan_to_num(velocity)) > min_speed]
-    if len(fast) < 2:
-        return 0.0
-    reversals = int(np.sum(np.sign(fast[1:]) != np.sign(fast[:-1])))
+    reversals = 0
+    for run_times, run_angles in resample_runs(times_s, angle_deg, present, step_s, max_gap_s):
+        velocity = np.diff(run_angles[:, 0]) / np.diff(run_times)
+        fast = velocity[np.abs(velocity) > min_speed]
+        if len(fast) >= 2:
+            reversals += int(np.sum(np.sign(fast[1:]) != np.sign(fast[:-1])))
     return float(np.std(angle) * reversals)
 
 
@@ -331,12 +371,15 @@ def compute_window_features(frames: pd.DataFrame, settings: dict[str, Any]) -> d
     gaze_valid = frames["gaze_valid"].to_numpy() > 0.5
 
     features = summary_statistics(frames)
+    step, max_gap = settings["motion_sample_seconds"], settings["motion_max_gap_seconds"]
     features.update(
         hand_motion_features(
             frames["hand_index_tip_x"].to_numpy(dtype=np.float64),
             frames["hand_index_tip_y"].to_numpy(dtype=np.float64),
             hand_present,
             times_s,
+            step,
+            max_gap,
         )
     )
     threshold = settings["pinch_threshold"]
@@ -344,17 +387,16 @@ def compute_window_features(frames: pd.DataFrame, settings: dict[str, Any]) -> d
         features.update(
             pinch_features(
                 frames[f"hand_pinch_{finger}"].to_numpy(dtype=np.float64),
-                hand_present, threshold, finger,
+                hand_present, times_s, threshold, finger,
             )
         )
 
     min_speed = settings["head_motion_min_speed_deg_s"]
-    smoothing = settings["head_motion_smoothing_frames"]
     features["face_head_nod_score"] = oscillation_score(
-        frames["face_pitch"].to_numpy(dtype=np.float64), face_present, times_s, min_speed, smoothing
+        frames["face_pitch"].to_numpy(dtype=np.float64), face_present, times_s, min_speed, step, max_gap
     )
     features["face_head_shake_score"] = oscillation_score(
-        frames["face_yaw"].to_numpy(dtype=np.float64), face_present, times_s, min_speed, smoothing
+        frames["face_yaw"].to_numpy(dtype=np.float64), face_present, times_s, min_speed, step, max_gap
     )
 
     features.update(
@@ -376,11 +418,35 @@ def compute_window_features(frames: pd.DataFrame, settings: dict[str, Any]) -> d
 # ----------------------------------------------------------------------
 
 
-def window_starts(n_frames: int, size: int, stride: int) -> list[int]:
-    """Start positions of all complete windows: 0, stride, 2*stride, ..."""
-    if n_frames < size:
+def window_bounds(
+    timestamps_ms: np.ndarray, size_s: float, stride_s: float, min_frames: int
+) -> list[tuple[int, int]]:
+    """Row ranges ``(start, end)`` of time-based windows over one session.
+
+    Window k covers the time span ``[t0 + k*stride, t0 + k*stride + size)``.
+    Every frame whose timestamp falls inside belongs to the window, so a
+    window always spans the same TIME, but holds fewer frames when the
+    frame rate drops. Windows with fewer than ``min_frames`` frames (the
+    camera or detector stalled) are skipped. ``end`` is exclusive.
+    """
+    times = np.asarray(timestamps_ms, dtype=np.float64)
+    if len(times) == 0:
         return []
-    return list(range(0, n_frames - size + 1, stride))
+    size_ms, stride_ms = size_s * 1000.0, stride_s * 1000.0
+    # The recording ends one frame AFTER the last timestamp (that frame also
+    # lasts one frame duration); +1 ms absorbs rounding of timestamps.
+    first = times[0]
+    end_of_recording = times[-1] + (np.median(np.diff(times)) if len(times) > 1 else 0.0)
+    bounds = []
+    k = 0
+    while first + k * stride_ms + size_ms <= end_of_recording + 1.0:
+        start_time = first + k * stride_ms
+        start = int(np.searchsorted(times, start_time, side="left"))
+        end = int(np.searchsorted(times, start_time + size_ms, side="left"))
+        if end - start >= min_frames:
+            bounds.append((start, end))
+        k += 1
+    return bounds
 
 
 def label_window(frames: pd.DataFrame, min_active_ratio: float) -> dict[str, Any] | None:
@@ -422,10 +488,13 @@ def session_windows(frames: pd.DataFrame, settings: dict[str, Any]) -> pd.DataFr
     Returns:
         One row per labeled window: meta columns first, then features.
     """
-    size, stride = settings["size_frames"], settings["stride_frames"]
+    bounds = window_bounds(
+        frames["meta_timestamp_ms"].to_numpy(),
+        settings["size_seconds"], settings["stride_seconds"], settings["min_frames"],
+    )
     rows = []
-    for start in window_starts(len(frames), size, stride):
-        window = frames.iloc[start:start + size]
+    for start, end in bounds:
+        window = frames.iloc[start:end]
         label = label_window(window, settings["min_active_ratio"])
         if label is None:
             continue

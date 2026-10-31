@@ -136,8 +136,10 @@ pitch change), look left/right and up/down without moving your head
 
 A single frame cannot show a *click* (pinch closes, then opens) or a *head
 shake* (left-right-left). So frames are grouped into **sliding windows** of
-30 frames (~1 s), starting every 5 frames. Each window becomes one sample
-with **790 features**:
+**1 second**, starting every ~1/6 s. Windows, pinch durations and motion
+are measured in **seconds**, not frames, because the camera rate varies
+(MediaPipe drops from 30 to ~15 FPS while it searches for a lost hand).
+Each window becomes one sample with **790 features**:
 
 * mean, std, min, max and last-first of every per-frame feature, computed
   only over frames where that modality was detected,

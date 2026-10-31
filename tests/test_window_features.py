@@ -12,16 +12,17 @@ from src.features.window_features import (
     hand_motion_features,
     label_window,
     masked_statistics,
-    moving_average,
     oscillation_score,
     pinch_features,
+    resample_runs,
     session_windows,
+    window_bounds,
     window_feature_names,
-    window_starts,
 )
 
 SETTINGS = load_config()["windows"]
 FPS = 30
+STEP, GAP = SETTINGS["motion_sample_seconds"], SETTINGS["motion_max_gap_seconds"]
 
 
 def times(n: int) -> np.ndarray:
@@ -39,11 +40,20 @@ def test_window_feature_names_unique_and_prefixed() -> None:
     assert all(name.startswith(MODALITY_PREFIXES) for name in names)
 
 
-def test_window_starts() -> None:
-    starts = window_starts(100, 30, 5)
-    assert starts[0] == 0 and starts[-1] == 70 and len(starts) == 15
-    assert window_starts(20, 30, 5) == []          # too short for one window
-    assert window_starts(30, 30, 5) == [0]
+def test_windows_cover_the_same_time_at_any_frame_rate() -> None:
+    fast = np.arange(0, 3000, 1000 / 30)        # 3 s at 30 fps
+    slow = np.arange(0, 3000, 1000 / 15)        # 3 s at 15 fps
+    fast_bounds = window_bounds(fast, 1.0, 0.5, min_frames=5)
+    slow_bounds = window_bounds(slow, 1.0, 0.5, min_frames=5)
+    assert len(fast_bounds) == len(slow_bounds) == 5   # starts at 0, 0.5, 1.0, 1.5, 2.0 s
+    assert fast_bounds[0] == (0, 30)                   # 1 s = 30 frames at 30 fps
+    assert slow_bounds[0] == (0, 15)                   # 1 s = 15 frames at 15 fps
+
+
+def test_window_bounds_skip_stalled_windows() -> None:
+    times = np.array([0, 33, 66, 100, 900, 933, 966, 1000, 1033, 1066])  # a 0.8 s gap
+    assert window_bounds(times, 0.5, 0.5, min_frames=4) == [(0, 4)]   # 2nd window has 2 frames
+    assert window_bounds(np.array([0, 33]), 1.0, 0.5, min_frames=1) == []  # too short
 
 
 # ----------------------------------------------------------------------
@@ -75,7 +85,7 @@ def test_constant_horizontal_motion() -> None:
     x = 0.2 + 0.3 * times(n)          # 0.3 screen-widths per second, to the right
     y = np.full(n, 0.5)
     present = np.ones(n, dtype=bool)
-    result = hand_motion_features(x, y, present, times(n))
+    result = hand_motion_features(x, y, present, times(n), STEP, GAP)
     assert result["hand_index_speed_mean"] == pytest.approx(0.3)
     assert result["hand_path_length"] == pytest.approx(0.3)   # moved for exactly 1 s
     assert result["hand_move_dir_x"] == pytest.approx(1.0)
@@ -85,23 +95,48 @@ def test_constant_horizontal_motion() -> None:
 
 def test_vertical_velocity_sign_gives_scroll_direction() -> None:
     n = 31
-    down = hand_motion_features(np.full(n, 0.5), 0.3 + 0.2 * times(n), np.ones(n, bool), times(n))
-    up = hand_motion_features(np.full(n, 0.5), 0.7 - 0.2 * times(n), np.ones(n, bool), times(n))
+    down = hand_motion_features(np.full(n, 0.5), 0.3 + 0.2 * times(n), np.ones(n, bool), times(n), STEP, GAP)
+    up = hand_motion_features(np.full(n, 0.5), 0.7 - 0.2 * times(n), np.ones(n, bool), times(n), STEP, GAP)
     assert down["hand_vertical_velocity_mean"] > 0 > up["hand_vertical_velocity_mean"]
 
 
-def test_no_velocity_across_missing_frames() -> None:
-    present = np.array([True, False, True])
-    result = hand_motion_features(np.array([0.1, 0.0, 0.9]), np.zeros(3), present, times(3))
-    assert result["hand_index_speed_max"] == 0.0  # no two consecutive present frames
+def test_no_motion_invented_across_a_detection_gap() -> None:
+    # Hand seen for 0.3 s at x=0.1, lost for 0.5 s, then seen again at x=0.9.
+    frame_times = np.concatenate([np.arange(0, 0.3, 1 / FPS), np.arange(0.8, 1.1, 1 / FPS)])
+    x = np.where(frame_times < 0.5, 0.1, 0.9)
+    result = hand_motion_features(x, np.zeros(len(x)), np.ones(len(x), bool), frame_times, STEP, GAP)
+    assert result["hand_index_speed_max"] == 0.0  # the jump across the gap is not "speed"
+
+
+def test_jitter_does_not_look_faster_at_higher_frame_rates() -> None:
+    """Same still hand + same detector jitter, recorded at 30 and 15 fps."""
+    rng = np.random.default_rng(0)
+    speeds = {}
+    for fps in (30, 15):
+        frame_times = np.arange(0, 10, 1 / fps)            # 10 s of a still hand
+        x = 0.5 + rng.normal(0, 0.004, len(frame_times))   # jitter only
+        y = 0.5 + rng.normal(0, 0.004, len(frame_times))
+        result = hand_motion_features(x, y, np.ones(len(x), bool), frame_times, STEP, GAP)
+        speeds[fps] = result["hand_index_speed_mean"]
+    assert speeds[30] == pytest.approx(speeds[15], rel=0.15)
+
+
+def test_resample_runs_uses_a_fixed_clock() -> None:
+    frame_times = np.arange(0, 1.0, 1 / FPS)              # 30 frames in 1 s
+    runs = resample_runs(frame_times, frame_times, np.ones(30, bool), 0.1, 0.25)
+    assert len(runs) == 1
+    picked_times, _ = runs[0]
+    np.testing.assert_allclose(np.diff(picked_times), 0.1, atol=1 / FPS)  # ~every 0.1 s
+    assert len(picked_times) == 10
 
 
 def test_pinch_events_and_duration() -> None:
     #                 open open closed closed open closed  (absent but "closed")
     distance = np.array([0.8, 0.7, 0.1, 0.1, 0.9, 0.1, 0.0])
     present = np.array([True] * 6 + [False])
-    result = pinch_features(distance, present, threshold=0.35, name="index")
-    assert result["hand_pinch_index_duration"] == 3   # absent frame is not a pinch
+    result = pinch_features(distance, present, times(7), threshold=0.35, name="index")
+    # 3 closed frames x 1/30 s each (the absent frame is not a pinch)
+    assert result["hand_pinch_index_duration"] == pytest.approx(3 / FPS)
     assert result["hand_pinch_index_events"] == 2
 
 
@@ -110,28 +145,22 @@ def test_pinch_events_and_duration() -> None:
 # ----------------------------------------------------------------------
 
 
-def test_moving_average() -> None:
-    assert moving_average(np.array([0.0, 3.0, 6.0, 9.0]), 3).tolist() == [3.0, 6.0]
-    assert moving_average(np.array([1.0, 2.0]), 5).tolist() == [1.0, 2.0]  # too short: unchanged
-
-
 def test_head_shake_scores_higher_than_still_head() -> None:
     rng = np.random.default_rng(0)
     n = 30
     present = np.ones(n, dtype=bool)
     shake = 14 * np.sin(2 * np.pi * 2.5 * times(n))
     still = rng.normal(0, 0.8, size=n)            # ~1 degree of detector jitter
-    smoothing = SETTINGS["head_motion_smoothing_frames"]
     min_speed = SETTINGS["head_motion_min_speed_deg_s"]
-    shake_score = oscillation_score(shake, present, times(n), min_speed, smoothing)
-    still_score = oscillation_score(still, present, times(n), min_speed, smoothing)
+    shake_score = oscillation_score(shake, present, times(n), min_speed, STEP, GAP)
+    still_score = oscillation_score(still, present, times(n), min_speed, STEP, GAP)
     assert shake_score > 10 * max(still_score, 0.1)
 
 
 def test_one_way_head_turn_is_not_a_shake() -> None:
     n = 30
     turn = np.linspace(0, 30, n)                  # turning once, no reversal
-    assert oscillation_score(turn, np.ones(n, bool), times(n), 20, 5) == 0.0
+    assert oscillation_score(turn, np.ones(n, bool), times(n), 20, STEP, GAP) == 0.0
 
 
 # ----------------------------------------------------------------------
@@ -209,3 +238,13 @@ def test_session_windows_output() -> None:
     counts = windows["meta_intent"].value_counts()
     assert counts["move"] == counts["cancel"] > 0
     assert np.isfinite(windows[window_feature_names()].to_numpy(dtype=float)).all()
+
+
+def test_pinch_duration_is_in_seconds_at_any_frame_rate() -> None:
+    """Holding a pinch for 0.4 s gives 0.4 s, whether recorded at 30 or 15 fps."""
+    for fps in (30, 15):
+        n = fps  # one second of frames
+        frame_times = np.arange(n) / fps
+        distance = np.where(frame_times < 0.399, 0.1, 0.9)  # held for 0.4 s
+        result = pinch_features(distance, np.ones(n, bool), frame_times, 0.35, "index")
+        assert result["hand_pinch_index_duration"] == pytest.approx(0.4)

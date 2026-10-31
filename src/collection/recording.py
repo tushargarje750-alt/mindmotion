@@ -11,6 +11,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 from src.capture.landmarker import FrameLandmarks
 from src.dataset.raw_format import frame_to_raw_columns, list_sessions, save_session
 
@@ -73,6 +75,35 @@ class RecordingBuffer:
         participant = self.base_meta["meta_participant"]
         session = self.base_meta["meta_session"]
         return save_session(self.rows(), Path(raw_dir) / f"{participant}_{session}_{stamp}.parquet")
+
+
+def active_frame_rates(rows: list[dict[str, Any]]) -> list[float]:
+    """Frames per second during the 'active' part of each trial (or sequence step)."""
+    segments: dict[tuple[int, int], list[int]] = {}
+    for row in rows:
+        if row["meta_phase"] == "active":
+            segments.setdefault((row["meta_trial"], row["meta_step"]), []).append(row["meta_timestamp_ms"])
+    rates = []
+    for timestamps in segments.values():
+        if len(timestamps) >= 2 and max(timestamps) > min(timestamps):
+            rates.append((len(timestamps) - 1) / ((max(timestamps) - min(timestamps)) / 1000.0))
+    return rates
+
+
+def frame_rate_report(rows: list[dict[str, Any]], minimum_ok_fps: float) -> str:
+    """One line about the camera rate, plus a warning if some trials were very slow.
+
+    Features are time-based, so a lower rate is handled correctly, but very
+    few frames per window make the features noisy.
+    """
+    rates = active_frame_rates(rows)
+    if not rates:
+        return "Camera rate: no active frames recorded."
+    line = f"Camera rate during active phases: median {np.median(rates):.0f} FPS, slowest {min(rates):.0f} FPS."
+    if min(rates) < minimum_ok_fps:
+        line += (f"\nWarning: some trials ran below {minimum_ok_fps:.0f} FPS. Improve the lighting and keep"
+                 " your whole hand in view (MediaPipe slows down when it loses the hand).")
+    return line
 
 
 def next_session_id(raw_dir: Path, participant: str) -> str:

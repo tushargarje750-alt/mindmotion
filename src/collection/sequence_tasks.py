@@ -39,7 +39,7 @@ from src.collection.prompted_recorder import (
     common_arguments,
     ensure_calibration,
 )
-from src.collection.recording import RecordingBuffer, next_session_id
+from src.collection.recording import RecordingBuffer, frame_rate_report, next_session_id
 from src.collection.runner import FrameLabel, TimedItem, run_plan
 from src.collection.screen import BLUE, GREEN, GREY, KEY_SPACE, QUIT_KEYS, WHITE, CollectionScreen
 
@@ -159,6 +159,7 @@ def main() -> int:
     status = "complete" if completed else "stopped early"
     print(f"Session {session} {status}: {len(buffer.completed_trials())} tasks, "
           f"{len(buffer)} frames saved to {path}")
+    print(frame_rate_report(buffer.rows(), config["collection"]["min_ok_fps"]))
     print("Next: python -m src.dataset.build_dataset")
     return 0
 
