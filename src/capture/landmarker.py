@@ -98,8 +98,15 @@ def landmarks_to_array(landmarks: list[Any]) -> np.ndarray:
     return np.array(rows, dtype=np.float32)
 
 
-def parse_hand_result(result: Any) -> tuple[np.ndarray | None, str | None]:
+def parse_hand_result(
+    result: Any, swap_label: bool = False
+) -> tuple[np.ndarray | None, str | None]:
     """Extract the first hand's landmarks and its handedness label.
+
+    Args:
+        result: MediaPipe's HandLandmarkerResult.
+        swap_label: If True, turn "Left" into "Right" and vice versa
+            (a safety switch in case labels come out inverted on some setup).
 
     Returns ``(None, None)`` when no hand is in the result.
     """
@@ -111,6 +118,8 @@ def parse_hand_result(result: Any) -> tuple[np.ndarray | None, str | None]:
     handedness = None
     if result.handedness and result.handedness[0]:
         handedness = result.handedness[0][0].category_name
+        if swap_label:
+            handedness = {"Left": "Right", "Right": "Left"}.get(handedness, handedness)
     return hand_array, handedness
 
 
@@ -171,6 +180,9 @@ class MultimodalLandmarker:
         self._hand_detector = None
         self._face_detector = None
         self._last_timestamp_ms = -1
+        self._swap_handedness = bool(
+            settings.get("hand", {}).get("swap_handedness_label", False)
+        )
 
         if hand_model_path is not None:
             self._hand_detector = self._create_hand_detector(hand_model_path, settings["hand"])
@@ -222,6 +234,9 @@ class MultimodalLandmarker:
 
         Args:
             frame_bgr: Image from OpenCV (OpenCV uses BGR colour order).
+                Pass the ORIGINAL camera image, not a mirrored one:
+                MediaPipe's "Left"/"Right" hand labels and its left/right
+                blendshapes are only correct for un-mirrored images.
             timestamp_ms: Time of the frame in milliseconds.
 
         Returns:
@@ -240,7 +255,9 @@ class MultimodalLandmarker:
 
         if self._hand_detector is not None:
             hand_result = self._hand_detector.detect_for_video(mp_image, timestamp_ms)
-            frame.hand, frame.handedness = parse_hand_result(hand_result)
+            frame.hand, frame.handedness = parse_hand_result(
+                hand_result, swap_label=self._swap_handedness
+            )
 
         if self._face_detector is not None:
             face_result = self._face_detector.detect_for_video(mp_image, timestamp_ms)

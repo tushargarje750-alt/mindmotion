@@ -100,6 +100,35 @@ app. Allow it, then run the command again.
 | `ModuleNotFoundError: src` | Run commands from the `intent-pointer` folder, using `python -m ...` |
 | Two OpenCV versions conflict | `pip uninstall opencv-python` (MediaPipe uses `opencv-contrib-python`) |
 | Low FPS (< 15) | Better lighting helps; try `--no-face` to see which detector is slow |
+| Hand label shows the wrong hand | Set `swap_handedness_label: true` under `landmarker: hand:` in `config.yaml` |
+
+---
+
+## Per-frame features (Phase 2)
+
+Each video frame becomes one row of **159 numbers**. Every column name
+starts with its modality, so experiments can pick a modality by prefix.
+
+| Prefix | Count | What it contains |
+|---|---|---|
+| `hand_` | 88 | 63 normalized landmark coordinates, fingertip-to-wrist distances, thumb pinch distances, finger bend angles, finger-extended flags, palm normal, raw index-tip position, `hand_present` |
+| `face_` | 58 | 51 MediaPipe expression scores (`face_bs_*`), head yaw/pitch/roll, eye and mouth aspect ratios, `face_present` |
+| `gaze_` | 13 | per-eye and average gaze ratios, head yaw/pitch, calibrated screen point and zone (after Phase 4), `gaze_calibrated`, `gaze_valid` |
+
+Hand coordinates are normalized (wrist at the origin, scaled by the
+wrist-to-middle-knuckle length, left hands mirrored to look like right
+hands), so the same gesture gives the same numbers anywhere in the image.
+
+See the features live:
+
+```
+python -m src.capture.webcam_test --features
+```
+
+Things to try: pinch thumb and index (pinch value drops towards 0), bend
+your index finger (angle drops below 160), turn and nod your head (yaw and
+pitch change), look left/right and up/down without moving your head
+(gaze h and v change).
 
 ---
 
@@ -110,6 +139,7 @@ config.yaml           all tunable settings
 scripts/              helper scripts (model download)
 src/config.py         loads config.yaml
 src/capture/          webcam + MediaPipe landmark detection
+src/features/         per-frame hand, face and gaze features
 models/               downloaded and trained models (not in git)
 data/                 calibration, raw recordings, feature tables (not in git)
 reports/              result tables and figures

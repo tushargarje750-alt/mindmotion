@@ -15,6 +15,7 @@ Run::
     python -m src.capture.webcam_test
     python -m src.capture.webcam_test --camera 1      # use another webcam
     python -m src.capture.webcam_test --no-face       # hands only (faster)
+    python -m src.capture.webcam_test --features      # also show key features live
 
 Press ``q`` or ``Esc`` to quit.
 """
@@ -30,6 +31,7 @@ import cv2
 from src.capture.drawing import draw_face, draw_hand, draw_text_lines
 from src.capture.landmarker import FrameLandmarks, MultimodalLandmarker
 from src.config import load_config, mediapipe_model_path
+from src.features.frame_features import extract_frame_features
 
 QUIT_KEYS = {ord("q"), 27}  # 27 = Esc
 
@@ -77,7 +79,40 @@ def status_lines(frame: FrameLandmarks, fps: float, top_n: int) -> list[str]:
     return lines
 
 
-def run(camera_index: int, use_hand: bool, use_face: bool, config_path: str | None) -> None:
+# Features shown by --features: (label, feature name, number format).
+# A small, readable selection; the full row has ~200 values.
+FEATURE_PANEL: list[tuple[str, str, str]] = [
+    ("pinch thumb-index", "hand_pinch_index", ".2f"),
+    ("pinch thumb-middle", "hand_pinch_middle", ".2f"),
+    ("index angle (deg)", "hand_angle_index", ".0f"),
+    ("palm normal z", "hand_palm_normal_z", "+.2f"),
+    ("head yaw / pitch", "face_yaw", "+.0f"),
+    ("", "face_pitch", "+.0f"),
+    ("eye openness L", "face_ear_left", ".2f"),
+    ("gaze h / v", "gaze_h", ".2f"),
+    ("", "gaze_v", ".2f"),
+]
+
+
+def feature_panel_lines(row: dict[str, float]) -> list[str]:
+    """Format a few key features as text lines (pairs with an empty label share a line)."""
+    lines: list[str] = []
+    for label, name, number_format in FEATURE_PANEL:
+        value = format(row[name] + 0.0, number_format)  # "+ 0.0" turns -0.0 into 0.0
+        if label == "" and lines:
+            lines[-1] += f" / {value}"
+        else:
+            lines.append(f"{label}: {value}")
+    return lines
+
+
+def run(
+    camera_index: int,
+    use_hand: bool,
+    use_face: bool,
+    config_path: str | None,
+    show_features: bool = False,
+) -> None:
     config = load_config(config_path)
     cam_cfg = config["camera"]
     display_cfg = config["display"]
@@ -97,23 +132,24 @@ def run(camera_index: int, use_hand: bool, use_face: bool, config_path: str | No
                     print("Camera returned no frame; stopping.")
                     break
 
-                if cam_cfg["mirror"]:
-                    # Flip BEFORE detection so landmarks match what you see,
-                    # and MediaPipe's left/right hand labels are correct
-                    # (they assume a mirrored, selfie-style image).
-                    frame_bgr = cv2.flip(frame_bgr, 1)
-
+                # Detect on the ORIGINAL image: MediaPipe's left/right labels
+                # are only correct for un-mirrored input.
                 timestamp_ms = int(time.perf_counter() * 1000)
                 landmarks = landmarker.process(frame_bgr, timestamp_ms)
 
+                # Mirror only what you SEE; the dots are flipped to match.
+                mirror = bool(cam_cfg["mirror"])
+                display = cv2.flip(frame_bgr, 1) if mirror else frame_bgr
+
                 if landmarks.face_present:
-                    draw_face(frame_bgr, landmarks.face, display_cfg["face_point_radius"])
+                    draw_face(display, landmarks.face, display_cfg["face_point_radius"], mirror)
                 if landmarks.hand_present:
                     draw_hand(
-                        frame_bgr,
+                        display,
                         landmarks.hand,
                         display_cfg["hand_point_radius"],
                         display_cfg["hand_line_thickness"],
+                        mirror,
                     )
 
                 now = time.perf_counter()
@@ -121,10 +157,18 @@ def run(camera_index: int, use_hand: bool, use_face: bool, config_path: str | No
                 previous_time = now
 
                 draw_text_lines(
-                    frame_bgr,
+                    display,
                     status_lines(landmarks, fps, display_cfg["show_top_blendshapes"]),
                 )
-                cv2.imshow(display_cfg["window_name"], frame_bgr)
+                if show_features:
+                    row = extract_frame_features(landmarks, config)
+                    panel_y = display.shape[0] - 28 * len(FEATURE_PANEL) - 10
+                    draw_text_lines(
+                        display,
+                        feature_panel_lines(row),
+                        origin=(display_cfg["feature_panel_x"], panel_y),
+                    )
+                cv2.imshow(display_cfg["window_name"], display)
 
                 if (cv2.waitKey(1) & 0xFF) in QUIT_KEYS:
                     break
@@ -143,6 +187,10 @@ def main() -> int:
     )
     parser.add_argument("--no-hand", action="store_true", help="Disable hand detection.")
     parser.add_argument("--no-face", action="store_true", help="Disable face detection.")
+    parser.add_argument(
+        "--features", action="store_true",
+        help="Also show key per-frame features (pinch, angles, head pose, gaze).",
+    )
     args = parser.parse_args()
 
     if args.no_hand and args.no_face:
@@ -153,7 +201,7 @@ def main() -> int:
         camera_index = load_config(args.config)["camera"]["index"]
 
     try:
-        run(camera_index, not args.no_hand, not args.no_face, args.config)
+        run(camera_index, not args.no_hand, not args.no_face, args.config, args.features)
     except (RuntimeError, FileNotFoundError) as error:
         print(f"Error: {error}")
         return 1

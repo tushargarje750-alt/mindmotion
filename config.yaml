@@ -40,7 +40,10 @@ camera:
   index: 0            # 0 = default webcam; try 1 or 2 if you have several
   width: 1280         # requested resolution (the camera may choose another)
   height: 720
-  mirror: true        # flip horizontally so the view behaves like a mirror
+  # Show the video mirrored, like a mirror. Detection always runs on the
+  # ORIGINAL (un-mirrored) image, because MediaPipe's left/right labels and
+  # left/right blendshapes are only correct for un-mirrored input.
+  mirror: true
 
 # ---------------------------------------------------------------
 # Landmark detectors
@@ -48,6 +51,7 @@ camera:
 landmarker:
   hand:
     num_hands: 1                       # track only the dominant hand
+    swap_handedness_label: false       # set true only if "Left"/"Right" still shows the wrong hand
     min_detection_confidence: 0.5      # how sure before a NEW hand is reported
     min_presence_confidence: 0.5       # how sure the hand is still there
     min_tracking_confidence: 0.5       # how sure tracking between frames is valid
@@ -66,9 +70,32 @@ display:
   window_name: "Intent Pointer - Webcam Test"
   fps_smoothing: 0.9          # 0..1, higher = smoother but slower-reacting FPS number
   show_top_blendshapes: 3     # how many strongest facial expressions to print
+  feature_panel_x: 10         # left edge (pixels) of the --features text panel
   face_point_radius: 1
   hand_point_radius: 4
   hand_line_thickness: 2
+
+# ---------------------------------------------------------------
+# Per-frame features (Phase 2)
+# ---------------------------------------------------------------
+hand_features:
+  # Left and right hands are mirror images. Mirroring left hands makes
+  # every hand look like a right hand, so a gesture means the same
+  # numbers no matter which hand a participant uses.
+  mirror_left_hand: true
+  # A finger counts as "extended" when its middle joint is straighter
+  # than this angle (180 degrees = perfectly straight).
+  extended_angle_deg: 160
+  thumb_extended_angle_deg: 150   # the thumb bends less, so it gets its own threshold
+  min_hand_scale: 1.0e-6          # below this the hand is too small to measure -> treat as absent
+
+face_features:
+  min_eye_width: 1.0e-6           # guards against dividing by zero in eye/mouth ratios
+
+gaze_features:
+  # A frame is not usable for gaze while the eyes are closed.
+  # If either eyeBlink blendshape score is above this, gaze_valid = 0.
+  blink_threshold: 0.5
 
 # ---------------------------------------------------------------
 # Task definition (used from Phase 2 onwards)

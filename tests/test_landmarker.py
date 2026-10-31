@@ -111,3 +111,29 @@ def test_process_with_no_detectors_returns_empty_frame() -> None:
 def test_fps_smoothing() -> None:
     assert update_fps(0.0, 0.05, 0.9) == pytest.approx(20.0)        # first value
     assert update_fps(20.0, 0.025, 0.9) == pytest.approx(22.0)      # 0.9*20 + 0.1*40
+
+
+def test_handedness_label_can_be_swapped() -> None:
+    result = SimpleNamespace(
+        hand_landmarks=[fake_points(21)],
+        handedness=[[fake_category("Right", 0.98)]],
+    )
+    assert parse_hand_result(result, swap_label=True)[1] == "Left"
+    assert parse_hand_result(result, swap_label=False)[1] == "Right"
+
+
+def test_mirrored_drawing_flips_x() -> None:
+    from src.capture.drawing import to_pixels
+
+    points = np.array([[0.25, 0.5, 0.0]])
+    assert to_pixels(points, 100, 100, mirror=False)[0].tolist() == [25, 50]
+    assert to_pixels(points, 100, 100, mirror=True)[0].tolist() == [75, 50]
+
+
+def test_feature_panel_formats_every_line() -> None:
+    from src.capture.webcam_test import FEATURE_PANEL, feature_panel_lines
+
+    row = {name: 0.5 for _, name, _ in FEATURE_PANEL}
+    lines = feature_panel_lines(row)
+    assert lines[0].startswith("pinch thumb-index")
+    assert any(" / " in line for line in lines)  # paired values share one line

@@ -34,20 +34,32 @@ HAND_CONNECTIONS: list[tuple[int, int]] = [
 IRIS_INDICES = range(468, 478)
 
 
-def to_pixels(points: np.ndarray, width: int, height: int) -> np.ndarray:
-    """Convert normalized (0..1) x, y coordinates to integer pixel positions."""
+def to_pixels(
+    points: np.ndarray, width: int, height: int, mirror: bool = False
+) -> np.ndarray:
+    """Convert normalized (0..1) x, y coordinates to integer pixel positions.
+
+    Landmarks are always detected on the un-mirrored camera image. When the
+    picture is shown mirrored, x must be flipped too (x -> 1 - x) so the dots
+    land on the right spot of the mirrored picture.
+    """
+    x = 1.0 - points[:, 0] if mirror else points[:, 0]
     pixels = np.empty((len(points), 2), dtype=np.int32)
-    pixels[:, 0] = (points[:, 0] * width).astype(np.int32)
+    pixels[:, 0] = (x * width).astype(np.int32)
     pixels[:, 1] = (points[:, 1] * height).astype(np.int32)
     return pixels
 
 
 def draw_hand(
-    image: np.ndarray, hand: np.ndarray, point_radius: int, line_thickness: int
+    image: np.ndarray,
+    hand: np.ndarray,
+    point_radius: int,
+    line_thickness: int,
+    mirror: bool = False,
 ) -> None:
     """Draw the 21 hand landmarks and the lines between them, in place."""
     height, width = image.shape[:2]
-    pixels = to_pixels(hand, width, height)
+    pixels = to_pixels(hand, width, height, mirror)
 
     for start, end in HAND_CONNECTIONS:
         cv2.line(image, tuple(pixels[start]), tuple(pixels[end]), GREEN, line_thickness)
@@ -55,10 +67,12 @@ def draw_hand(
         cv2.circle(image, (int(x), int(y)), point_radius, YELLOW, -1)
 
 
-def draw_face(image: np.ndarray, face: np.ndarray, point_radius: int) -> None:
+def draw_face(
+    image: np.ndarray, face: np.ndarray, point_radius: int, mirror: bool = False
+) -> None:
     """Draw face-mesh points (small, grey) and the iris points (cyan), in place."""
     height, width = image.shape[:2]
-    pixels = to_pixels(face, width, height)
+    pixels = to_pixels(face, width, height, mirror)
 
     for index, (x, y) in enumerate(pixels):
         is_iris = index in IRIS_INDICES
