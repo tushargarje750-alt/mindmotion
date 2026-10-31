@@ -224,6 +224,49 @@ python -m src.dataset.build_dataset
 
 ---
 
+## Training and evaluating classifiers (Phase 5)
+
+```
+python -m src.modeling.train --synthetic --quick      # fast check, no tuning (~1-2 min)
+python -m src.modeling.train --synthetic              # full comparison with tuning
+python -m src.modeling.train --synthetic --task gaze_zone
+python -m src.modeling.train                          # real data (data/processed)
+python -m src.modeling.evaluate --experiment intent_synthetic   # re-draw figures
+```
+
+**Models compared:** dummy (most-frequent baseline), KNN, RBF SVM,
+logistic regression, random forest, Gaussian naive Bayes, histogram
+gradient boosting, small MLP. Scaled models use `StandardScaler` inside the
+pipeline; tree models do not need scaling.
+
+**Protocol: leave-one-participant-out.** Each participant is tested once
+while the models train on everyone else. Windows overlap and are
+near-duplicates, so random splits would inflate scores. Hyperparameters
+are tuned with `GridSearchCV` + `GroupKFold` *inside* the training
+participants only. Results are mean +/- standard deviation over left-out
+participants.
+
+**Metrics:** macro F1 (primary), accuracy, per-class precision/recall,
+row-normalized confusion matrix, **false-click rate** (non-click windows
+predicted as a click), and inference time per window.
+
+**Tasks:** `intent` (8 intents, all features) and `gaze_zone` (9 screen
+zones, gaze + head features only, compared with the calibration alone).
+
+**Outputs** (experiment name = `<task>_<synthetic|real>`):
+
+| File | Content |
+|---|---|
+| `reports/results/<exp>_summary.csv` | mean / std of every metric per model |
+| `reports/results/<exp>_folds.csv` | every metric for every left-out participant |
+| `reports/results/<exp>_per_class.csv` | precision / recall / F1 per class and fold |
+| `reports/results/<exp>_confusion.csv`, `_params.csv` | confusion counts, chosen hyperparameters |
+| `reports/figures/<exp>_model_comparison.png` | macro F1 and false-click rate per model |
+| `reports/figures/<exp>_confusion_<best>.png` | confusion matrix of the best model |
+| `models/trained/<exp>.joblib` | best model retrained on all participants (for the demo) |
+
+---
+
 ## Project structure
 
 ```
@@ -235,6 +278,7 @@ src/features/         per-frame and per-window features
 src/calibration/      gaze -> screen mapping model + 9-point calibration app
 src/collection/       recording apps (prompted trials, sequence tasks)
 src/dataset/          raw recording format, synthetic data, dataset builder
+src/modeling/         classifiers, leave-one-participant-out training, evaluation
 models/               downloaded and trained models (not in git)
 data/                 calibration, raw recordings, feature tables (not in git)
 reports/              result tables and figures

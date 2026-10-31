@@ -1,0 +1,49 @@
+fold,test_participant,model,params
+0,SYN01,dummy,{}
+0,SYN01,knn,"{'clf__n_neighbors': 3, 'clf__weights': 'uniform'}"
+0,SYN01,svm_rbf,"{'clf__C': 0.1, 'clf__gamma': 'scale'}"
+0,SYN01,logreg,{'clf__C': 0.01}
+0,SYN01,random_forest,"{'clf__n_estimators': 100, 'clf__max_depth': None}"
+0,SYN01,naive_bayes,{}
+0,SYN01,hist_gb,{'clf__learning_rate': 0.05}
+0,SYN01,mlp,"{'clf__hidden_layer_sizes': (64,), 'clf__alpha': 0.0001}"
+1,SYN02,dummy,{}
+1,SYN02,knn,"{'clf__n_neighbors': 3, 'clf__weights': 'uniform'}"
+1,SYN02,svm_rbf,"{'clf__C': 0.1, 'clf__gamma': 'scale'}"
+1,SYN02,logreg,{'clf__C': 0.01}
+1,SYN02,random_forest,"{'clf__n_estimators': 100, 'clf__max_depth': None}"
+1,SYN02,naive_bayes,{}
+1,SYN02,hist_gb,{'clf__learning_rate': 0.05}
+1,SYN02,mlp,"{'clf__hidden_layer_sizes': (64,), 'clf__alpha': 0.0001}"
+2,SYN03,dummy,{}
+2,SYN03,knn,"{'clf__n_neighbors': 3, 'clf__weights': 'uniform'}"
+2,SYN03,svm_rbf,"{'clf__C': 0.1, 'clf__gamma': 'scale'}"
+2,SYN03,logreg,{'clf__C': 0.01}
+2,SYN03,random_forest,"{'clf__n_estimators': 100, 'clf__max_depth': None}"
+2,SYN03,naive_bayes,{}
+2,SYN03,hist_gb,{'clf__learning_rate': 0.05}
+2,SYN03,mlp,"{'clf__hidden_layer_sizes': (64,), 'clf__alpha': 0.0001}"
+3,SYN04,dummy,{}
+3,SYN04,knn,"{'clf__n_neighbors': 3, 'clf__weights': 'uniform'}"
+3,SYN04,svm_rbf,"{'clf__C': 0.1, 'clf__gamma': 'scale'}"
+3,SYN04,logreg,{'clf__C': 0.01}
+3,SYN04,random_forest,"{'clf__n_estimators': 100, 'clf__max_depth': None}"
+3,SYN04,naive_bayes,{}
+3,SYN04,hist_gb,{'clf__learning_rate': 0.05}
+3,SYN04,mlp,"{'clf__hidden_layer_sizes': (64,), 'clf__alpha': 0.0001}"
+4,SYN05,dummy,{}
+4,SYN05,knn,"{'clf__n_neighbors': 3, 'clf__weights': 'uniform'}"
+4,SYN05,svm_rbf,"{'clf__C': 0.1, 'clf__gamma': 'scale'}"
+4,SYN05,logreg,{'clf__C': 0.01}
+4,SYN05,random_forest,"{'clf__n_estimators': 100, 'clf__max_depth': None}"
+4,SYN05,naive_bayes,{}
+4,SYN05,hist_gb,{'clf__learning_rate': 0.05}
+4,SYN05,mlp,"{'clf__hidden_layer_sizes': (64,), 'clf__alpha': 0.0001}"
+5,SYN06,dummy,{}
+5,SYN06,knn,"{'clf__n_neighbors': 3, 'clf__weights': 'uniform'}"
+5,SYN06,svm_rbf,"{'clf__C': 0.1, 'clf__gamma': 'scale'}"
+5,SYN06,logreg,{'clf__C': 0.01}
+5,SYN06,random_forest,"{'clf__n_estimators': 100, 'clf__max_depth': None}"
+5,SYN06,naive_bayes,{}
+5,SYN06,hist_gb,{'clf__learning_rate': 0.05}
+5,SYN06,mlp,"{'clf__hidden_layer_sizes': (64,), 'clf__alpha': 0.0001}"

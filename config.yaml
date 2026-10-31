@@ -124,8 +124,8 @@ calibration:
 # fullscreen, so a slightly wrong value only makes circles a bit oval.
 # ---------------------------------------------------------------
 screen:
-  width: 1440
-  height: 900
+  width: 1470     # MacBook Air 13" (M2 and later); M1/Intel Air: 1440 x 900
+  height: 956
 
 # ---------------------------------------------------------------
 # Recording timeline (used by the recorder in Phase 4 and by the
@@ -196,3 +196,51 @@ synthetic:
   image_height: 720
   noise_level: 1.0         # multiplies all random noise; 2.0 = twice as noisy
   left_handed_fraction: 0.2
+
+# ---------------------------------------------------------------
+# Modeling (Phase 5): classifiers, tuning and evaluation
+# ---------------------------------------------------------------
+modeling:
+  models: [dummy, knn, svm_rbf, logreg, random_forest, naive_bayes, hist_gb, mlp]
+  session_type: trials        # train intent models on single-intent trials ("all" adds sequence windows)
+  inner_cv_folds: 3           # tuning folds INSIDE the training participants
+  scoring: f1_macro           # what hyperparameter tuning optimizes
+  n_jobs: -1                  # use all CPU cores
+  timing_windows: 50          # windows used to measure prediction time
+  false_click:
+    click_intents: [left_click, right_click]
+    non_click_intents: [idle, move, confused, scroll]
+  # Gaze-zone task: only windows where the participant looks at the target.
+  gaze_zone_intents: [move, left_click, right_click]
+
+  # Hyperparameter grids (searched with GridSearchCV inside each training fold).
+  # Small on purpose: every combination is trained (folds x combinations) times.
+  grids:
+    knn:
+      n_neighbors: [3, 5, 7, 11]
+      weights: [uniform, distance]
+    svm_rbf:
+      C: [0.1, 1, 10, 100]
+      gamma: [scale, 0.01, 0.001]
+    logreg:
+      C: [0.01, 0.1, 1, 10]
+    random_forest:
+      n_estimators: [100, 300]
+      max_depth: [null, 10, 20]
+    naive_bayes: {}
+    hist_gb:
+      learning_rate: [0.05, 0.1]
+    mlp:
+      hidden_layer_sizes: [[64], [128]]
+      alpha: [0.0001, 0.001]
+  # Fixed settings that are not tuned.
+  fixed:
+    logreg_max_iter: 2000
+    mlp_max_iter: 400
+    # Gradient boosting is the slowest model with ~790 features, so it stops
+    # adding trees once a held-back 10% of its training data stops improving
+    # (early stopping), bins feature values coarsely, and looks at a random
+    # 20% of the features at each split. Same accuracy, about 2x faster.
+    hist_gb_max_iter: 200
+    hist_gb_max_bins: 63
+    hist_gb_max_features: 0.2
