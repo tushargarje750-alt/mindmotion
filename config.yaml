@@ -1,0 +1,80 @@
+# =================================================================
+# config.yaml — every tunable number in the project lives here.
+# Code reads these values through src/config.py; nothing is
+# hard-coded inside the Python files.
+# Later phases will ADD new sections to this file.
+# =================================================================
+
+# Fixed seed so random choices (data splits, synthetic data,
+# model initialisation) give the same result every run.
+random_state: 42
+
+# ---------------------------------------------------------------
+# Folder layout (relative to the project root)
+# ---------------------------------------------------------------
+paths:
+  mediapipe_models: models/mediapipe
+  trained_models: models/trained
+  calibration: data/calibration
+  raw_data: data/raw
+  processed_data: data/processed
+  figures: reports/figures
+  results: reports/results
+
+# ---------------------------------------------------------------
+# Pre-trained MediaPipe models (downloaded by scripts/download_models.py)
+# Official Google URLs, "float16/latest" variants.
+# ---------------------------------------------------------------
+mediapipe_models:
+  hand:
+    filename: hand_landmarker.task
+    url: https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task
+  face:
+    filename: face_landmarker.task
+    url: https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task
+
+# ---------------------------------------------------------------
+# Webcam
+# ---------------------------------------------------------------
+camera:
+  index: 0            # 0 = default webcam; try 1 or 2 if you have several
+  width: 1280         # requested resolution (the camera may choose another)
+  height: 720
+  mirror: true        # flip horizontally so the view behaves like a mirror
+
+# ---------------------------------------------------------------
+# Landmark detectors
+# ---------------------------------------------------------------
+landmarker:
+  hand:
+    num_hands: 1                       # track only the dominant hand
+    min_detection_confidence: 0.5      # how sure before a NEW hand is reported
+    min_presence_confidence: 0.5       # how sure the hand is still there
+    min_tracking_confidence: 0.5       # how sure tracking between frames is valid
+  face:
+    num_faces: 1
+    min_detection_confidence: 0.5
+    min_presence_confidence: 0.5
+    min_tracking_confidence: 0.5
+    output_blendshapes: true           # 52 expression scores (brow raise, smile, ...)
+    output_transformation_matrix: true # 4x4 matrix -> head pose (yaw/pitch/roll)
+
+# ---------------------------------------------------------------
+# Webcam test window (src/capture/webcam_test.py)
+# ---------------------------------------------------------------
+display:
+  window_name: "Intent Pointer - Webcam Test"
+  fps_smoothing: 0.9          # 0..1, higher = smoother but slower-reacting FPS number
+  show_top_blendshapes: 3     # how many strongest facial expressions to print
+  face_point_radius: 1
+  hand_point_radius: 4
+  hand_line_thickness: 2
+
+# ---------------------------------------------------------------
+# Task definition (used from Phase 2 onwards)
+# ---------------------------------------------------------------
+intents: [idle, move, left_click, right_click, scroll, drag, cancel, confused]
+
+gaze_grid:
+  rows: 3
+  cols: 3

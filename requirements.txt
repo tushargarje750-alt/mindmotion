@@ -1,0 +1,26 @@
+# ---------------------------------------------------------------
+# Core dependencies (Python 3.11 recommended; 3.9-3.13 also work)
+# ---------------------------------------------------------------
+
+# MediaPipe Tasks API (HandLandmarker, FaceLandmarker).
+# NOTE: MediaPipe 1.x automatically installs "opencv-contrib-python",
+# which provides the `cv2` module. Do NOT also install "opencv-python":
+# the two packages both provide `cv2` and conflict with each other.
+mediapipe>=1.0,<2.0
+
+numpy
+pandas
+pyarrow            # lets pandas read/write .parquet files
+scikit-learn
+matplotlib
+seaborn
+pyyaml             # reads config.yaml
+joblib             # saves trained models / calibrations
+pytest             # runs the unit tests
+
+# ---------------------------------------------------------------
+# Optional (install later, only when the matching phase needs them)
+# ---------------------------------------------------------------
+# pyautogui         # Phase 8: real cursor control in the live demo
+# hmmlearn          # Phase 7: optional Hidden Markov Model
+# torch             # Phase 9: optional LSTM stretch goal
