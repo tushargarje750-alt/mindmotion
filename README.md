@@ -132,6 +132,47 @@ pitch change), look left/right and up/down without moving your head
 
 ---
 
+## Windows and the dataset (Phase 3)
+
+A single frame cannot show a *click* (pinch closes, then opens) or a *head
+shake* (left-right-left). So frames are grouped into **sliding windows** of
+30 frames (~1 s), starting every 5 frames. Each window becomes one sample
+with **790 features**:
+
+* mean, std, min, max and last-first of every per-frame feature, computed
+  only over frames where that modality was detected,
+* temporal features: fingertip speed and path, pinch events and duration,
+  head nod and shake scores, gaze dispersion and zone changes, presence ratios.
+
+A window is labeled only if at least 70% of it lies in the **active** part of
+one trial (or one step of a sequence task); other windows are discarded.
+
+### Synthetic data (for testing the code only)
+
+```
+python -m src.dataset.synthetic
+python -m src.dataset.build_dataset --synthetic
+```
+
+The first command creates fake participants in `data/synthetic/` (kept
+separate from real data): raw recordings with the same format as real
+ones, plus a gaze calibration per fake person. The second turns them into:
+
+* `data/synthetic/processed/frame_features.parquet`: one row per frame
+* `data/synthetic/processed/window_features.parquet`: one row per labeled window
+
+and prints how many windows each participant has per intent.
+
+> **Results on synthetic data mean nothing scientifically.** The fake
+> people follow rules written in `synthetic.py`, so any model that learns
+> them is only rediscovering those rules. Synthetic data only proves that
+> the code runs end to end.
+
+For real recordings (from Phase 4), run `python -m src.dataset.build_dataset`
+without `--synthetic`.
+
+---
+
 ## Project structure
 
 ```
@@ -139,7 +180,9 @@ config.yaml           all tunable settings
 scripts/              helper scripts (model download)
 src/config.py         loads config.yaml
 src/capture/          webcam + MediaPipe landmark detection
-src/features/         per-frame hand, face and gaze features
+src/features/         per-frame and per-window features
+src/calibration/      gaze -> screen mapping model
+src/dataset/          raw recording format, synthetic data, dataset builder
 models/               downloaded and trained models (not in git)
 data/                 calibration, raw recordings, feature tables (not in git)
 reports/              result tables and figures

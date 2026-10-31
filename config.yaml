@@ -105,3 +105,57 @@ intents: [idle, move, left_click, right_click, scroll, drag, cancel, confused]
 gaze_grid:
   rows: 3
   cols: 3
+
+# ---------------------------------------------------------------
+# Gaze calibration mapping (shared by Phase 3 synthetic data and Phase 4)
+# ---------------------------------------------------------------
+calibration:
+  poly_degree: 2      # 2nd-order polynomial: allows curved eye->screen relationships
+  ridge_alpha: 1.0    # regularization strength: higher = smoother, less overfitting
+
+# ---------------------------------------------------------------
+# Recording timeline (used by the recorder in Phase 4 and by the
+# synthetic generator, so both produce the same structure)
+# ---------------------------------------------------------------
+collection:
+  fps: 30
+  ready_seconds: 1.5      # "get ready" countdown before each trial
+  active_seconds: 3.0     # the part that gets labeled
+  rest_seconds: 1.0
+  reps_per_intent: 10
+  sequence_step_seconds: 2.0   # time per step inside a scripted sequence task
+  sequence_reps: 3             # repetitions of each sequence task per session
+
+# Scripted multi-step tasks for next-action prediction (Phase 7).
+sequence_tasks:
+  click_and_rest:      [move, left_click, idle]
+  click_then_drag:     [move, left_click, drag, idle]
+  scroll_menu_cancel:  [scroll, move, right_click, cancel]
+  search_then_click:   [move, confused, move, left_click]
+  click_regret:        [move, left_click, confused, cancel]
+  read_and_select:     [scroll, move, left_click, idle]
+  context_menu:        [move, right_click, move, left_click]
+
+# ---------------------------------------------------------------
+# Sliding windows (Phase 3)
+# ---------------------------------------------------------------
+windows:
+  size_frames: 30          # ~1 second at 30 fps
+  stride_frames: 5         # start a new window every 5 frames
+  min_active_ratio: 0.7    # a window is labeled only if >= 70% of it is one active trial/step
+  pinch_threshold: 0.35    # normalized thumb-fingertip distance below this = "pinching"
+  head_motion_min_speed_deg_s: 20   # ignore head direction changes slower than this (jitter)
+  head_motion_smoothing_frames: 5   # moving-average length applied to head angles first
+
+# ---------------------------------------------------------------
+# Synthetic data (testing only: results on it mean NOTHING scientifically)
+# ---------------------------------------------------------------
+synthetic:
+  output_root: data/synthetic   # kept apart from real data in data/raw
+  n_participants: 6
+  reps_per_intent: 5
+  sequence_reps: 2
+  image_width: 1280
+  image_height: 720
+  noise_level: 1.0         # multiplies all random noise; 2.0 = twice as noisy
+  left_handed_fraction: 0.2

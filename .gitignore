@@ -15,6 +15,7 @@ data/processed/*
 !data/processed/.gitkeep
 data/calibration/*
 !data/calibration/.gitkeep
+data/synthetic/
 
 # OS / editor
 .DS_Store
