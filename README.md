@@ -173,6 +173,55 @@ without `--synthetic`.
 
 ---
 
+## Recording real data (Phase 4)
+
+### Setup checklist (same for every participant)
+
+* Same laptop position, camera height and distance (about an arm's length).
+* Even, front-facing light. No bright window behind the participant.
+* Set `screen.width` / `screen.height` in `config.yaml` to the display resolution.
+* Close other apps that use the camera.
+* Participant ids: `P01`, `P02`, ... (letters and digits only).
+
+### Recommended amount of data
+
+* **At least 5 participants** (more is better: evaluation leaves one
+  participant out at a time, so each extra person adds a test fold).
+* **At least 10 repetitions per intent per participant** (the default).
+* Consistent lighting across sessions. Glasses yes/no is recorded
+  automatically in the session metadata.
+
+### Per participant
+
+```
+python -m src.calibration.gaze_calibration --participant P01
+python -m src.collection.prompted_recorder --participant P01 --glasses no
+python -m src.collection.sequence_tasks --participant P01 --glasses no
+```
+
+1. **Calibration (~1 min):** follow 9 dots with your eyes, then 9 more for
+   a check. The result shows zone accuracy per screen zone; above ~70% is
+   good for webcam gaze, below ~50% recalibrate (better light, less head
+   movement). Saved to `data/calibration/P01.joblib` + `P01_report.json`.
+2. **Prompted trials (~7 min for 80 trials):** read the instruction, wait
+   for the circle to turn **green**, then perform the intent until the bar
+   fills. If no calibration exists, it runs first automatically.
+3. **Sequence tasks (~4 min):** multi-step tasks; each step's instruction
+   turns green in turn, with the next step shown below it.
+
+Keys while recording: **SPACE** pause (the current trial restarts),
+**R** redo the previous trial, **Q** quit and save completed trials.
+Use `--windowed` if fullscreen misbehaves, `--reps 1` for a short test.
+
+Recordings go to `data/raw/<participant>_<session>_<date-time>.parquet`.
+Then build the feature tables from all real recordings:
+
+```
+python -m src.dataset.build_dataset
+```
+
+---
+
 ## Project structure
 
 ```
@@ -181,7 +230,8 @@ scripts/              helper scripts (model download)
 src/config.py         loads config.yaml
 src/capture/          webcam + MediaPipe landmark detection
 src/features/         per-frame and per-window features
-src/calibration/      gaze -> screen mapping model
+src/calibration/      gaze -> screen mapping model + 9-point calibration app
+src/collection/       recording apps (prompted trials, sequence tasks)
 src/dataset/          raw recording format, synthetic data, dataset builder
 models/               downloaded and trained models (not in git)
 data/                 calibration, raw recordings, feature tables (not in git)

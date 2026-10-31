@@ -57,6 +57,7 @@ import numpy as np
 
 from src.calibration.gaze_mapping import fit_gaze_mapping, save_calibration
 from src.capture.landmarker import NUM_FACE_LANDMARKS, FrameLandmarks
+from src.collection.planning import step_target
 from src.config import load_config, project_path
 from src.dataset.raw_format import frame_to_raw_columns, save_session
 from src.features.face_features import BLENDSHAPE_NAMES, LEFT_EYE_EAR, RIGHT_EYE_EAR
@@ -656,13 +657,6 @@ def generate_trial_session(person: Participant, config: dict[str, Any], reps: in
             seg = segment_for(behaviour, seconds_to_frames(seconds, fps), person, state, fps)
             writer.add(seg, phase, intent, trial, state.target_zone)
     return writer.rows
-
-
-def step_target(intent: str, current: int, rng: np.random.Generator) -> int:
-    """Which target a sequence step uses: moves pick a new one, clicks reuse it."""
-    if intent in ("move", "scroll") or current < 0:
-        return int(rng.integers(0, 9))
-    return current
 
 
 def generate_sequence_session(person: Participant, config: dict[str, Any], reps: int) -> list[dict]:

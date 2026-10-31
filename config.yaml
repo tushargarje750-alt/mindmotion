@@ -112,6 +112,20 @@ gaze_grid:
 calibration:
   poly_degree: 2      # 2nd-order polynomial: allows curved eye->screen relationships
   ridge_alpha: 1.0    # regularization strength: higher = smoother, less overfitting
+  dot_seconds: 2.0              # how long each calibration dot is shown
+  skip_seconds: 0.5             # ignore the first part: the eyes are still travelling
+  validation_dot_seconds: 1.5   # shorter dots for the accuracy check afterwards
+  min_samples_per_dot: 10       # warn if fewer usable frames were captured for a dot
+  dot_radius_px: 22
+
+# ---------------------------------------------------------------
+# Screen used by the calibration and recording apps (Phase 4).
+# Set this to your display's resolution; the drawing is stretched to
+# fullscreen, so a slightly wrong value only makes circles a bit oval.
+# ---------------------------------------------------------------
+screen:
+  width: 1440
+  height: 900
 
 # ---------------------------------------------------------------
 # Recording timeline (used by the recorder in Phase 4 and by the
@@ -125,6 +139,20 @@ collection:
   reps_per_intent: 10
   sequence_step_seconds: 2.0   # time per step inside a scripted sequence task
   sequence_reps: 3             # repetitions of each sequence task per session
+  target_radius_px: 60         # size of the on-screen target circle
+  show_preview: true           # small camera view in the corner, so you can stay in frame
+  preview_width_px: 240
+
+# What the participant reads for each intent during recording.
+instructions:
+  idle: "REST - hand down, look away from the screen"
+  move: "MOVE - point at the circle with your index finger"
+  left_click: "LEFT CLICK the circle - quick thumb + index pinch"
+  right_click: "RIGHT CLICK the circle - quick thumb + middle pinch"
+  scroll: "SCROLL - index + middle finger up, move them up or down"
+  drag: "DRAG the circle - pinch, HOLD, and move your hand"
+  cancel: "CANCEL - open palm to the camera, shake head / frown"
+  confused: "Look CONFUSED - search the screen, hand near your face"
 
 # Scripted multi-step tasks for next-action prediction (Phase 7).
 sequence_tasks:
