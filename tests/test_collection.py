@@ -36,6 +36,9 @@ CONFIG = load_config()
 CONFIG["screen"] = {"width": 320, "height": 200}
 CONFIG["collection"] = {**CONFIG["collection"], "target_radius_px": 15, "show_preview": False}
 FRAME_MS = 33
+# Frames in one prompted trial (ready + active + rest), computed from the config.
+TRIAL_FRAMES = round(sum(CONFIG["collection"][k] for k in ("ready_seconds", "active_seconds", "rest_seconds"))
+                     * 1000 / FRAME_MS)
 
 
 # ----------------------------------------------------------------------
@@ -219,8 +222,8 @@ def test_recorder_saves_every_trial_with_its_phases(tmp_path: Path) -> None:
 
 
 def test_redo_rerecords_the_previous_trial(tmp_path: Path) -> None:
-    # Press R early in the 4th trial (each trial is ~167 frames, plus 1 intro frame).
-    screen = headless_screen(keys={1 + 3 * 167 + 20: ord("r")})
+    # Press R early in the 4th trial (plus 1 intro frame).
+    screen = headless_screen(keys={1 + 3 * TRIAL_FRAMES + 20: ord("r")})
     buffer = RecordingBuffer("P01", "S1", "trials", glasses=False)
     assert record_trials(screen, CONFIG, buffer, reps=1, rng=np.random.default_rng(0))
     table = load_session(buffer.save(tmp_path))
@@ -228,7 +231,7 @@ def test_redo_rerecords_the_previous_trial(tmp_path: Path) -> None:
 
 
 def test_pause_restarts_the_current_trial(tmp_path: Path) -> None:
-    screen = headless_screen(keys={1 + 167 + 50: KEY_SPACE})
+    screen = headless_screen(keys={1 + TRIAL_FRAMES + 50: KEY_SPACE})
     buffer = RecordingBuffer("P01", "S1", "trials", glasses=False)
     assert record_trials(screen, CONFIG, buffer, reps=1, rng=np.random.default_rng(0))
     table = load_session(buffer.save(tmp_path))
@@ -236,7 +239,7 @@ def test_pause_restarts_the_current_trial(tmp_path: Path) -> None:
 
 
 def test_quit_keeps_only_completed_trials(tmp_path: Path) -> None:
-    screen = headless_screen(keys={1 + 2 * 167 + 30: ord("q")})
+    screen = headless_screen(keys={1 + 2 * TRIAL_FRAMES + 30: ord("q")})
     buffer = RecordingBuffer("P01", "S1", "trials", glasses=False)
     assert not record_trials(screen, CONFIG, buffer, reps=1, rng=np.random.default_rng(0))
     assert buffer.completed_trials() == [0, 1]

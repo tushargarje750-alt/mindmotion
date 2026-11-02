@@ -248,3 +248,15 @@ def test_pinch_duration_is_in_seconds_at_any_frame_rate() -> None:
         distance = np.where(frame_times < 0.399, 0.1, 0.9)  # held for 0.4 s
         result = pinch_features(distance, np.ones(n, bool), frame_times, 0.35, "index")
         assert result["hand_pinch_index_duration"] == pytest.approx(0.4)
+
+
+def test_tracking_flicker_is_not_a_pinch_event() -> None:
+    """Hand lost, then found again with fingers already close: not a click."""
+    #                  open  lost  closed closed lost  closed
+    distance = np.array([0.8, 0.0, 0.1, 0.1, 0.0, 0.1])
+    present = np.array([True, False, True, True, False, True])
+    result = pinch_features(distance, present, times(6), threshold=0.35, name="index")
+    assert result["hand_pinch_index_events"] == 0
+    # A real pinch (open -> closed, both frames with a hand) still counts.
+    real = pinch_features(np.array([0.8, 0.1]), np.array([True, True]), times(2), 0.35, "index")
+    assert real["hand_pinch_index_events"] == 1

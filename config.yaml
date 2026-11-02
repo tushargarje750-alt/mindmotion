@@ -52,9 +52,11 @@ landmarker:
   hand:
     num_hands: 1                       # track only the dominant hand
     swap_handedness_label: false       # set true only if "Left"/"Right" still shows the wrong hand
-    min_detection_confidence: 0.5      # how sure before a NEW hand is reported
-    min_presence_confidence: 0.5       # how sure the hand is still there
-    min_tracking_confidence: 0.5       # how sure tracking between frames is valid
+    # Lowered from 0.5: on real recordings the hand was lost 30-45% of the time
+    # during pinches (fingers hide each other). Lower = keeps tracking longer.
+    min_detection_confidence: 0.3      # how sure before a NEW hand is reported
+    min_presence_confidence: 0.3       # how sure the hand is still there
+    min_tracking_confidence: 0.3       # how sure tracking between frames is valid
   face:
     num_faces: 1
     min_detection_confidence: 0.5
@@ -133,11 +135,11 @@ screen:
 # ---------------------------------------------------------------
 collection:
   fps: 30
-  ready_seconds: 1.5      # "get ready" countdown before each trial
+  ready_seconds: 2.5       # "get ready" countdown (also shows the whole task before a sequence)
   active_seconds: 3.0     # the part that gets labeled
   rest_seconds: 1.0
   reps_per_intent: 10
-  sequence_step_seconds: 2.0   # time per step inside a scripted sequence task
+  sequence_step_seconds: 3.0   # time per step inside a scripted sequence task
   sequence_reps: 3             # repetitions of each sequence task per session
   target_radius_px: 60         # size of the on-screen target circle
   show_preview: true           # small camera view in the corner, so you can stay in frame
@@ -146,14 +148,15 @@ collection:
 
 # What the participant reads for each intent during recording.
 instructions:
-  idle: "REST - hand down, look away from the screen"
-  move: "MOVE - point at the circle with your index finger"
-  left_click: "LEFT CLICK the circle - quick thumb + index pinch"
-  right_click: "RIGHT CLICK the circle - quick thumb + middle pinch"
-  scroll: "SCROLL - index + middle finger up, move them up or down"
-  drag: "DRAG the circle - pinch, HOLD, and move your hand"
+  # Keep the gesturing hand in the middle of the camera view, palm toward the camera.
+  idle: "REST - hand down OUT OF VIEW, look away from the screen"
+  move: "MOVE - point with your index finger, glide toward the circle"
+  left_click: "LEFT CLICK - pinch thumb + INDEX and release, 2-3 times"
+  right_click: "RIGHT CLICK - pinch thumb + MIDDLE and release, 2-3 times"
+  scroll: "SCROLL - index + middle finger up, move them up and down"
+  drag: "DRAG - pinch thumb + index, HOLD it, and move your hand"
   cancel: "CANCEL - open palm to the camera, shake head / frown"
-  confused: "Look CONFUSED - search the screen, hand near your face"
+  confused: "CONFUSED - raise eyebrows, eyes search the screen, hand hovering"
 
 # Scripted multi-step tasks for next-action prediction (Phase 7).
 sequence_tasks:
@@ -287,3 +290,28 @@ next_action:
   hybrid_model: random_forest
   hybrid_features: all
   hybrid_weights: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+
+# ---------------------------------------------------------------
+# Live demo (Phase 8)
+# ---------------------------------------------------------------
+demo:
+  model_path: models/trained/demo.joblib
+  model: random_forest          # fast to predict (a few ms); hist_gb is ~10x slower
+  min_next_transitions: 20      # train the next-action classifier only with at least this many
+  predict_every_seconds: 0.167  # a new prediction ~6 times per second (= the window stride)
+  smoothing_votes: 5            # majority vote over the last 5 predictions
+  confidence_threshold: 0.5     # show a new intent only if its average confidence is above this
+  gaze_zone_frames: 10          # gaze zone shown = most common zone over the last 10 frames
+  live_hybrid_weight: 0.8       # next action: weight of the Markov prior vs the classifier
+  display_height: 540           # camera view height in the demo window (pixels)
+  panel_width: 440
+  control:                      # only used with --control
+    confidence_threshold: 0.8   # much stricter than for display: a wrong click is costly
+    min_hold_seconds: 0.3       # an intent must stay displayed this long before acting
+    click_cooldown_seconds: 0.8 # at most one click per 0.8 s
+    scroll_interval_seconds: 0.15
+    scroll_step: 3
+    cursor_smoothing: 0.6       # 0 = jumpy, close to 1 = smooth but laggy
+    # Part of the camera image (x0, y0, x1, y1, user's view, 0..1) that maps onto the
+    # whole screen, so you can reach every corner without stretching.
+    active_box: [0.25, 0.2, 0.75, 0.75]

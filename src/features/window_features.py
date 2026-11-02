@@ -271,11 +271,15 @@ def pinch_features(
       A click has a short duration, a drag a long one. Measured in seconds
       (not frames) so it means the same at 15 or 30 frames per second.
     * ``events``: number of *closing* moments (open -> closed). One click = 1.
+      Only counted between two consecutive frames that BOTH have a hand:
+      when tracking flickers (hand lost, then found again with the fingers
+      close together), the reappearance is not a real pinch.
 
     Frames without a hand count as "not pinching".
     """
     closed = present & (distance < threshold)
-    closing = (~closed[:-1]) & closed[1:]
+    seen_open = present & ~closed
+    closing = seen_open[:-1] & closed[1:]
     return {
         f"hand_pinch_{name}_duration": float(frame_durations(times_s)[closed].sum()),
         f"hand_pinch_{name}_events": float(closing.sum()),

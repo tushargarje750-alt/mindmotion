@@ -346,6 +346,72 @@ second-order Markov chain already captures the scripted structure.
 
 ---
 
+## Live demo (Phase 8)
+
+### 1. Train the demo model
+
+```
+python -m src.demo.train_demo              # from real recordings in data/processed
+```
+
+Trains on ALL available real data (one participant is enough; no
+evaluation), and saves `models/trained/demo.joblib` with one intent model
+per feature set (all / hand / face / gaze), the second-order Markov chain
+and, with enough sequence data, a next-action classifier. Trained on one
+person, it is a *personal* model. How well models generalize to new people
+is measured by Phases 5-6, not by the demo.
+
+### 2. Run it
+
+```
+python -m src.demo.live_demo --participant P01                 # webcam
+python -m src.demo.live_demo --participant P01 --modality hand
+python -m src.demo.live_demo --replay data/raw/P01_S1_<date>.parquet   # replay a recording
+python -m src.demo.live_demo --participant P01 --record demo.mp4       # also save a video
+```
+
+`--participant` loads that person's gaze calibration for the gaze-zone grid.
+
+The window shows the camera with landmarks, the smoothed intent with a
+confidence bar, the three most likely intents, the 3x3 gaze-zone grid,
+the top-3 next actions, and FPS. Keys: **1** all, **2** hand, **3** face,
+**4** gaze, **q** quit. A replay also shows the true intent and prints how
+often the display matched it.
+
+**Smoothing:** a new intent is shown only after it wins a majority vote over
+the last 5 predictions (~0.8 s) with average confidence >= 0.5.
+
+### Is the demo model any good? (works with one participant)
+
+```
+python -m src.modeling.personal_check --participant P01
+python -m src.modeling.personal_check --participant P01 --modality hand
+```
+
+Trains on some of the person's trials and tests on trials it never saw
+(split by trial, never by window), then prints accuracy, per-intent recall
+and the most common confusions, and saves a confusion matrix. High here
+but poor live means live behaviour differs from the recordings; low here
+means the recorded gestures themselves are hard to tell apart. This is a
+within-person check, not the result for new users.
+
+### 3. Optional: control the real mouse
+
+```
+pip install pyautogui
+python -m src.demo.live_demo --participant P01 --control
+```
+
+Off by default. Safety rules: confidence >= 0.8, the intent must be shown
+for 0.3 s before acting, one click per intent, 0.8 s between clicks, and a
+drag is always released when the intent changes. `pyautogui.FAILSAFE` is
+on: move the mouse quickly into a screen corner to stop it. On macOS,
+allow Terminal under System Settings -> Privacy & Security -> Accessibility.
+The fingertip moves the cursor inside the `active_box` part of the camera
+view (configurable).
+
+---
+
 ## Project structure
 
 ```
@@ -359,6 +425,7 @@ src/collection/       recording apps (prompted trials, sequence tasks)
 src/dataset/          raw recording format, synthetic data, dataset builder
 src/modeling/         classifiers, leave-one-participant-out training, evaluation, modality comparison
 src/sequence/         Markov chains and next-action prediction
+src/demo/             live demo: demo-model training, real-time logic, overlay, app
 models/               downloaded and trained models (not in git)
 data/                 calibration, raw recordings, feature tables (not in git)
 reports/              result tables and figures
