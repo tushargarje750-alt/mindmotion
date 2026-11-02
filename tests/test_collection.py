@@ -306,3 +306,13 @@ def test_frame_rate_report_warns_about_slow_trials() -> None:
     assert rates[0] == pytest.approx(10, rel=0.05) and rates[1] == pytest.approx(30, rel=0.05)
     assert "Warning" in frame_rate_report(data, minimum_ok_fps=12)
     assert "Warning" not in frame_rate_report(rows(0, 30), minimum_ok_fps=12)
+
+
+def test_recorder_can_limit_the_session_to_some_intents(tmp_path: Path) -> None:
+    screen = headless_screen()
+    buffer = RecordingBuffer("P01", "S3", "trials", glasses=False)
+    chosen = ["left_click", "right_click", "drag"]
+    assert record_trials(screen, CONFIG, buffer, reps=2, rng=np.random.default_rng(0), intents=chosen)
+    table = load_session(buffer.save(tmp_path))
+    assert set(table["meta_intent"]) == set(chosen)
+    assert table.groupby("meta_intent")["meta_trial"].nunique().tolist() == [2, 2, 2]

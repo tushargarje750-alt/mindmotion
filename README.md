@@ -211,6 +211,12 @@ python -m src.collection.sequence_tasks --participant P01 --glasses no
 3. **Sequence tasks (~4 min):** multi-step tasks; each step's instruction
    turns green in turn, with the next step shown below it.
 
+**Extra examples for confusable gestures:** record a short additional session
+with only some intents, always at least two that get mixed up, e.g.
+`python -m src.collection.prompted_recorder --participant P01 --glasses no --intents left_click right_click drag --reps 5`.
+Never record a single intent alone: the model could learn that session's
+lighting or posture as a shortcut for the intent.
+
 Keys while recording: **SPACE** pause (the current trial restarts),
 **R** redo the previous trial, **Q** quit and save completed trials.
 Use `--windowed` if fullscreen misbehaves, `--reps 1` for a short test.

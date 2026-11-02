@@ -83,10 +83,17 @@ def make_trial_item(
 
 def record_trials(
     screen: CollectionScreen, config: dict[str, Any], buffer: RecordingBuffer,
-    reps: int, rng: np.random.Generator,
+    reps: int, rng: np.random.Generator, intents: list[str] | None = None,
 ) -> bool:
-    """Show the intro, then run all trials. Returns True if completed."""
-    trials = plan_trials(config["intents"], reps, rng)
+    """Show the intro, then run all trials. Returns True if completed.
+
+    ``intents`` limits the session to some intents (e.g. extra examples of
+    gestures that get confused with each other). Record SEVERAL intents
+    together, never just one: if all extra examples of one intent come from
+    a separate session, the model can learn that session's lighting or
+    posture as a shortcut for that intent.
+    """
+    trials = plan_trials(intents or config["intents"], reps, rng)
     collection = config["collection"]
     seconds = sum(duration for _, duration in trial_phases(collection)) * len(trials)
     key = screen.wait_for_key(
@@ -148,9 +155,19 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Record screen-prompted, labeled single-intent trials.")
     common_arguments(parser)
     parser.add_argument("--reps", type=int, default=None, help="Trials per intent (default: collection.reps_per_intent).")
+    parser.add_argument("--intents", nargs="+", default=None,
+                        help="Record only these intents (an extra session for confusable gestures), "
+                             "e.g. --intents left_click right_click drag. Use at least 2.")
     args = parser.parse_args()
 
     config = load_config(args.config)
+    if args.intents is not None:
+        unknown = [intent for intent in args.intents if intent not in config["intents"]]
+        if unknown:
+            parser.error(f"Unknown intents {unknown}; choose from {config['intents']}.")
+        if len(set(args.intents)) < 2:
+            parser.error("Record at least 2 intents together (one intent alone lets the model "
+                         "learn the session instead of the gesture).")
     answers = ask_participant_and_glasses(args)
     if answers is None:
         return 1
@@ -166,7 +183,7 @@ def main() -> int:
         if not ensure_calibration(screen, config, participant, calibration_dir):
             print("Calibration cancelled; nothing recorded.")
             return 1
-        completed = record_trials(screen, config, buffer, reps, np.random.default_rng())
+        completed = record_trials(screen, config, buffer, reps, np.random.default_rng(), args.intents)
     finally:
         screen.close()
         landmarker.close()
