@@ -214,7 +214,7 @@ def test_recorder_saves_every_trial_with_its_phases(tmp_path: Path) -> None:
     collection = CONFIG["collection"]
     expected_active = collection["active_seconds"] * 1000 / FRAME_MS
     assert per_trial["active"].between(expected_active - 2, expected_active + 2).all()
-    assert (table["meta_frame"] == range(len(table))).all()
+    assert (table["meta_frame"].to_numpy() == np.arange(len(table))).all()
     assert len(trial_blocks(table)) == 8
 
 

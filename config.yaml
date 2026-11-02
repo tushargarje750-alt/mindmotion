@@ -244,3 +244,25 @@ modeling:
     hist_gb_max_iter: 200
     hist_gb_max_bins: 63
     hist_gb_max_features: 0.2
+
+# ---------------------------------------------------------------
+# Modality comparison (Phase 6)
+# ---------------------------------------------------------------
+modality:
+  # Feature subsets, selected purely by column-name prefix.
+  subsets:
+    hand: [hand_]
+    face: [face_]
+    gaze: [gaze_]
+    hand+face: [hand_, face_]
+    hand+gaze: [hand_, gaze_]
+    face+gaze: [face_, gaze_]
+    all: [hand_, face_, gaze_]
+  # Late fusion combines one model per modality.
+  late_fusion_modalities: [hand, face, gaze]
+  stacking: true              # also train a meta-classifier on out-of-fold probabilities
+  stacking_meta_C: 1.0        # regularization of the stacking logistic regression
+  # Feature importance
+  importance_repeats: 3       # shuffles per feature group for permutation importance
+  importance_top_n: 20
+  importance_min_drop: 0.02   # below this, single-feature importance is reported as negligible

@@ -267,6 +267,44 @@ zones, gaze + head features only, compared with the calibration alone).
 
 ---
 
+## Modality comparison (Phase 6)
+
+```
+python -m src.modeling.modality_comparison --synthetic --quick   # no tuning
+python -m src.modeling.modality_comparison --synthetic           # with tuning (slow)
+python -m src.modeling.modality_comparison                       # real data
+```
+
+Research question: does combining hand, face and gaze recognize intent
+better, and reduce false clicks, compared with a single modality?
+
+* **Early fusion:** 7 feature subsets selected by column prefix: `hand`,
+  `face`, `gaze`, `hand+face`, `hand+gaze`, `face+gaze`, `all`. Every
+  subset is evaluated with every classifier (leave-one-participant-out).
+* **Late fusion:** one classifier per modality, then
+  `late_avg` (average their probabilities) and `late_stack` (a logistic
+  regression meta-classifier trained on *out-of-fold* probabilities).
+* **Statistics:** paired Wilcoxon signed-rank test over participants,
+  `all` vs each model's best single modality, for macro F1 and
+  false-click rate. With *n* participants the smallest possible p-value is
+  2 / 2^n (0.0625 for 5 people), so report the differences, not only p.
+* **Feature importance:** random forest importance (top 20 columns) and
+  grouped permutation importance on the best model, measured on the
+  left-out participants. All statistics of one per-frame feature are
+  shuffled together, because they are strongly correlated.
+
+| Output | Content |
+|---|---|
+| `reports/results/<exp>_summary.csv` / `_folds.csv` | metrics per model x subset |
+| `reports/results/<exp>_wilcoxon.csv` | all vs best single modality, differences and p-values |
+| `reports/results/<exp>_rf_importance.csv`, `_permutation_importance.csv` | importance tables |
+| `reports/figures/<exp>_heatmap.png` | macro F1 and false-click rate, models x feature sets |
+| `reports/figures/<exp>_rf_importance.png`, `_permutation_importance.png` | top 20 features, colored by modality |
+
+`<exp>` is `modality_synthetic` or `modality_real`.
+
+---
+
 ## Project structure
 
 ```
