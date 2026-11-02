@@ -305,6 +305,47 @@ better, and reduce false clicks, compared with a single modality?
 
 ---
 
+## Next-action prediction (Phase 7)
+
+```
+python -m src.sequence.next_action --synthetic --quick   # seconds
+python -m src.sequence.next_action --synthetic           # with tuning (~1-2 min)
+python -m src.sequence.next_action                       # real sequence recordings
+```
+
+Uses the scripted **sequence tasks**. Every step boundary is a transition:
+from the history (and the last second of behaviour), predict the next action.
+
+| Method | Uses |
+|---|---|
+| `baseline` | how often each action comes next overall |
+| `markov1` | P(next \| current), Laplace smoothing |
+| `markov2` | P(next \| previous, current), smoothed toward `markov1` |
+| `early_<model>_<features>` | window features of the last 1 s **before** the next action + the current action (one-hot); feature sets gaze / hand / face / all |
+| `hybrid` | weighted product of `markov2` and the random-forest classifier; the weight is chosen on the training participants only |
+
+Metrics (leave-one-participant-out): top-1, top-3, macro F1, and
+**top-1 on ambiguous transitions**: those whose history is followed by
+different actions in the data (e.g. after move -> right_click comes either
+*move* or *cancel*). History alone must guess there; early features,
+especially gaze moving to the next target, can tell them apart.
+
+The feature window ends strictly before the next step's first frame, and
+the task name is never a feature.
+
+| Output | Content |
+|---|---|
+| `reports/results/<exp>_summary.csv`, `_folds.csv` | metrics per method (and per left-out participant) |
+| `reports/results/<exp>_transitions.csv` | first-order transition matrix |
+| `reports/figures/<exp>_transitions.png` | transition heatmap |
+| `reports/figures/<exp>_comparison.png` | top-1 / top-3 / ambiguous accuracy per method |
+
+`<exp>` is `next_action_synthetic` or `next_action_real`. An optional HMM
+(`hmmlearn`) was not added: with one observed action per step, a
+second-order Markov chain already captures the scripted structure.
+
+---
+
 ## Project structure
 
 ```
@@ -316,7 +357,8 @@ src/features/         per-frame and per-window features
 src/calibration/      gaze -> screen mapping model + 9-point calibration app
 src/collection/       recording apps (prompted trials, sequence tasks)
 src/dataset/          raw recording format, synthetic data, dataset builder
-src/modeling/         classifiers, leave-one-participant-out training, evaluation
+src/modeling/         classifiers, leave-one-participant-out training, evaluation, modality comparison
+src/sequence/         Markov chains and next-action prediction
 models/               downloaded and trained models (not in git)
 data/                 calibration, raw recordings, feature tables (not in git)
 reports/              result tables and figures

@@ -266,3 +266,24 @@ modality:
   importance_repeats: 3       # shuffles per feature group for permutation importance
   importance_top_n: 20
   importance_min_drop: 0.02   # below this, single-feature importance is reported as negligible
+
+# ---------------------------------------------------------------
+# Next-action prediction (Phase 7), from the scripted sequence tasks
+# ---------------------------------------------------------------
+next_action:
+  lead_seconds: 1.0          # features from the last 1 s BEFORE the next action starts
+  min_frames: 10             # skip a transition if that 1 s has fewer frames
+  markov_alpha: 1.0          # Laplace smoothing: pretend every transition was seen alpha extra times
+  top_k: 3                   # also report top-3 accuracy
+  models: [logreg, random_forest]   # classifiers for feature-based early prediction
+  # Feature sets for early prediction (each is combined with the current action).
+  feature_sets:
+    gaze: [gaze_]
+    hand: [hand_]
+    face: [face_]
+    all: [hand_, face_, gaze_]
+  # Hybrid = Markov prior x classifier. The weight is chosen on the
+  # training participants only (out-of-fold), never on the test person.
+  hybrid_model: random_forest
+  hybrid_features: all
+  hybrid_weights: [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
