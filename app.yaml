@@ -46,17 +46,18 @@ click:
 scroll:
   enter_confidence: 0.5      # smoothed intent must be "scroll" with at least this confidence
   enter_seconds: 0.3         # ...for this long before scrolling starts
-  dead_zone: 0.03            # fingertip offset (image heights) that does nothing
-  gain: 150                  # scroll lines per second per unit of offset beyond the dead zone
+  dead_zone: 0.02            # fingertip offset (image heights) that does nothing
+  gain: 250                  # scroll lines per second per unit of offset beyond the dead zone
   max_rate: 40               # lines per second at most
   tick_seconds: 0.1          # send a scroll command at most every 0.1 s
   finger_straight_deg: 140   # index and middle count as "up" above this joint angle (180 = straight);
                              # looser than the project's 160: real fingers are rarely fully straight
   finger_stay_deg: 115       # ...but once scrolling, they only need to stay above this (hysteresis):
                              # moving the hand up/down bends the fingers and ended scrolls after ~1 s
-  shape_grace_seconds: 0.3   # leave scroll mode after the two-finger shape is gone this long
-                             # (0.6 + 130 deg was tried: scroll became sticky, P01 preferred 0.3 + 140 deg)
-  hand_lost_seconds: 0.3     # ...or the hand is gone this long
+  shape_grace_seconds: 0.5   # leave scroll mode after the two-finger shape is gone this long
+                             # (0.6 + 130 deg start was sticky; with the strict 140 deg start, 0.5 is safe.
+                             #  At 0.3, P01's scrolls ended ~0.1-0.4 s after they got going)
+  hand_lost_seconds: 0.5     # ...or the hand is gone this long
   invert: false              # set true if scrolling goes the wrong way on your Mac
 
 # --- Window --------------------------------------------------------
