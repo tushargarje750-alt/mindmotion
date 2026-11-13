@@ -256,7 +256,9 @@ class ActionEngine:
         settings = self.cfg["scroll"]
         scroll = self.status.scroll
         hand = row.get("hand_present", 0.0) > 0.5
-        straight = settings["finger_straight_deg"]
+        # Hysteresis on the finger angles: fingers must be clearly straight to START
+        # scrolling, but may bend more while scrolling (moving the hand bends them).
+        straight = settings["finger_straight_deg"] if not scroll.active else settings["finger_stay_deg"]
         shape = hand and row.get("hand_angle_index", 0.0) > straight and row.get("hand_angle_middle", 0.0) > straight
 
         if not scroll.active:

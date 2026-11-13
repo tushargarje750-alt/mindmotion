@@ -446,3 +446,22 @@ def test_narrow_thresholds_are_widened() -> None:
     out = widen({"index": PinchThresholds(0.24, 0.28), "middle": PinchThresholds(0.31, 0.42)}, 0.08)
     assert out["index"].open == pytest.approx(0.32)      # P01's narrow band, widened
     assert out["middle"] == PinchThresholds(0.31, 0.42)  # already wide enough: unchanged
+
+
+def test_scroll_survives_bent_fingers_but_needs_straight_ones_to_start() -> None:
+    engine, _ = make_engine()
+    scroll_state = live("scroll", 0.9)
+    bent = {**frame_row(two_fingers=True), "hand_angle_index": 125.0, "hand_angle_middle": 125.0}
+    for t in np.arange(0.0, 1.0, 1 / 30):                 # bent fingers: never starts
+        engine.update(t, bent, scroll_state)
+    assert not engine.status.scroll.active
+    for t in np.arange(1.0, 2.0, 1 / 30):                 # straight fingers: starts
+        engine.update(t, frame_row(two_fingers=True), scroll_state)
+    assert engine.status.scroll.active
+    for t in np.arange(2.0, 4.0, 1 / 30):                 # bends while scrolling: keeps going
+        engine.update(t, bent, scroll_state)
+    assert engine.status.scroll.active
+    curled = {**frame_row(), "hand_angle_index": 90.0, "hand_angle_middle": 90.0}
+    for t in np.arange(4.0, 5.0, 1 / 30):                 # fingers curled: ends
+        engine.update(t, curled, live("idle", 0.9))
+    assert not engine.status.scroll.active

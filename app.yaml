@@ -19,7 +19,8 @@ pinch:
   default_close: 0.25        # fingers count as "closed" below this
   default_open: 0.35         # ...and as "open" again only above this (hysteresis)
   min_tap_seconds: 0.06      # shorter closures are noise
-  max_tap_seconds: 0.6       # longer closures are a HOLD, not a click
+  max_tap_seconds: 0.4       # longer closures are a HOLD, not a click
+                             # (P01 real clicks: 0.07-0.30 s; the one 0.46 s pinch was an extra right click)
   max_gap_seconds: 0.15      # the hand may disappear this long without cancelling a pinch
   merge_seconds: 0.12        # if index and middle pinch together, keep the tighter one
   min_hysteresis: 0.08       # open threshold at least this far above close (stops one pinch counting twice)
@@ -51,6 +52,8 @@ scroll:
   tick_seconds: 0.1          # send a scroll command at most every 0.1 s
   finger_straight_deg: 140   # index and middle count as "up" above this joint angle (180 = straight);
                              # looser than the project's 160: real fingers are rarely fully straight
+  finger_stay_deg: 115       # ...but once scrolling, they only need to stay above this (hysteresis):
+                             # moving the hand up/down bends the fingers and ended scrolls after ~1 s
   shape_grace_seconds: 0.3   # leave scroll mode after the two-finger shape is gone this long
                              # (0.6 + 130 deg was tried: scroll became sticky, P01 preferred 0.3 + 140 deg)
   hand_lost_seconds: 0.3     # ...or the hand is gone this long
