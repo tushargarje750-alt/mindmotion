@@ -1,0 +1,2 @@
+# App session logs are local only (re-created every run)
+logs/

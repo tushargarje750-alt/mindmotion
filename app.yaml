@@ -1,0 +1,63 @@
+# =================================================================
+# app.yaml - settings of the gesture-control APPLICATION (app branch).
+# Kept separate from config.yaml so the course project is untouched.
+# =================================================================
+
+# Actions the app may perform. Cursor movement stays on the trackpad.
+enabled_actions: [left_click, right_click, scroll]
+
+# The app starts PAUSED. Arm/pause with the 'p' key, or by showing an
+# open palm (the "cancel" gesture) for this long.
+toggle:
+  hold_seconds: 1.0
+  cooldown_seconds: 2.0
+
+# --- Pinch detection (geometry decides WHEN a click happens) -------
+pinch:
+  # Defaults if a person has no pinch calibration (python -m src.app.calibrate_pinch).
+  # Distances are thumb-tip to fingertip, divided by the palm size.
+  default_close: 0.25        # fingers count as "closed" below this
+  default_open: 0.35         # ...and as "open" again only above this (hysteresis)
+  min_tap_seconds: 0.06      # shorter closures are noise
+  max_tap_seconds: 0.6       # longer closures are a HOLD, not a click
+  max_gap_seconds: 0.15      # the hand may disappear this long without cancelling a pinch
+  merge_seconds: 0.12        # if index and middle pinch together, keep the tighter one
+
+# Pinch calibration screen
+pinch_calibration:
+  auto_start_hand_seconds: 1.0   # start once a hand has been visible this long...
+  countdown_seconds: 3.0         # ...after a short countdown (no key press needed)
+  phase_seconds: 3.0         # open hand / point / pinch index / pinch middle
+  skip_seconds: 0.7          # ignore the start of each phase (hand still moving)
+  close_fraction: 0.40       # close threshold = closed + 0.40 * (not-pinching - closed)
+  open_fraction: 0.65        # open  threshold = closed + 0.65 * (not-pinching - closed)
+  min_gap: 0.12              # pinched and not-pinched must differ at least this much
+
+# --- Click gate (the classifier decides WHETHER a pinch is a click) --
+click:
+  gate: 0.40                 # P(left_click) + P(right_click) must reach this
+  gate_lookback_seconds: 0.5 # use the highest value among predictions this recent
+  refractory_seconds: 0.25   # minimum time between two clicks
+
+# --- Joystick scroll -----------------------------------------------
+scroll:
+  enter_confidence: 0.5      # smoothed intent must be "scroll" with at least this confidence
+  enter_seconds: 0.3         # ...for this long before scrolling starts
+  dead_zone: 0.03            # fingertip offset (image heights) that does nothing
+  gain: 150                  # scroll lines per second per unit of offset beyond the dead zone
+  max_rate: 40               # lines per second at most
+  tick_seconds: 0.1          # send a scroll command at most every 0.1 s
+  finger_straight_deg: 140   # index and middle count as "up" above this joint angle (180 = straight);
+                             # looser than the project's 160: real fingers are rarely fully straight
+  shape_grace_seconds: 0.3   # leave scroll mode after the two-finger shape is gone this long
+  hand_lost_seconds: 0.3     # ...or the hand is gone this long
+  invert: false              # set true if scrolling goes the wrong way on your Mac
+
+# --- Window --------------------------------------------------------
+window:
+  scale: 0.6                 # app window size relative to the demo window
+  position: [20, 40]         # top-left corner on screen (pixels)
+
+paths:
+  pinch_calibration: data/app/pinch
+  logs: data/app/logs
