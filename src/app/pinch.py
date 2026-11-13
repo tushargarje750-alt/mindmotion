@@ -55,6 +55,16 @@ class Tap:
         return self.end_s - self.start_s
 
 
+def widen(thresholds: dict[str, PinchThresholds], min_hysteresis: float) -> dict[str, PinchThresholds]:
+    """Push each open threshold up so it is at least ``min_hysteresis`` above close.
+
+    With too narrow a band, the small jitter of a held pinch crosses both
+    thresholds and one pinch counts as two.
+    """
+    return {finger: PinchThresholds(t.close, max(t.open, t.close + min_hysteresis))
+            for finger, t in thresholds.items()}
+
+
 class PinchDetector:
     """Open/closed state machine for one finger, emitting a ``Tap`` on a quick release."""
 

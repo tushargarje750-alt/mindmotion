@@ -40,7 +40,7 @@ import numpy as np
 
 from src.app.engine import ActionEngine, ActionLog, DryRunBackend, PyAutoGuiBackend
 from src.app.hud import status_bar
-from src.app.pinch import PinchThresholds, calibration_path, default_thresholds, load_thresholds
+from src.app.pinch import PinchThresholds, calibration_path, default_thresholds, load_thresholds, widen
 from src.app.settings import load_app_config
 from src.calibration.gaze_mapping import load_calibration
 from src.capture.landmarker import FrameLandmarks
@@ -117,7 +117,7 @@ def pinch_thresholds_for(participant: str | None, app_config: dict[str, Any]) ->
         path = calibration_path(project_path(app_config["paths"]["pinch_calibration"]), participant)
         loaded = load_thresholds(path)
         if loaded is not None:
-            return loaded, f"pinch calibration of {participant}"
+            return widen(loaded, app_config["pinch"]["min_hysteresis"]), f"pinch calibration of {participant}"
     return default_thresholds(app_config["pinch"]), "DEFAULT pinch thresholds (run src.app.calibrate_pinch)"
 
 

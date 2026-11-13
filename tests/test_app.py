@@ -438,3 +438,11 @@ def test_toggle_is_reported_in_terminal(synthetic, capsys) -> None:
     stream = ReplayStream(root / "raw" / "SYN01_S1_trials.parquet", pace=False)
     run_loop(runner, stream, show=False, max_frames=5, commands=TypedCommands({2: [""]}))
     assert "ARMED (Enter in Terminal)" in capsys.readouterr().out
+
+
+def test_narrow_thresholds_are_widened() -> None:
+    from src.app.pinch import widen
+
+    out = widen({"index": PinchThresholds(0.24, 0.28), "middle": PinchThresholds(0.31, 0.42)}, 0.08)
+    assert out["index"].open == pytest.approx(0.32)      # P01's narrow band, widened
+    assert out["middle"] == PinchThresholds(0.31, 0.42)  # already wide enough: unchanged

@@ -22,6 +22,7 @@ pinch:
   max_tap_seconds: 0.6       # longer closures are a HOLD, not a click
   max_gap_seconds: 0.15      # the hand may disappear this long without cancelling a pinch
   merge_seconds: 0.12        # if index and middle pinch together, keep the tighter one
+  min_hysteresis: 0.08       # open threshold at least this far above close (stops one pinch counting twice)
 
 # Pinch calibration screen
 pinch_calibration:
@@ -35,8 +36,9 @@ pinch_calibration:
 
 # --- Click gate (the classifier decides WHETHER a pinch is a click) --
 click:
-  gate: 0.40                 # P(left_click) + P(right_click) must reach this
-  gate_lookback_seconds: 0.5 # use the highest value among predictions this recent
+  gate: 0.15                 # P(left_click) + P(right_click) must reach this
+                             # (was 0.40: P01 live test rejected real clicks at 0.17-0.36)
+  gate_lookback_seconds: 0.8 # use the highest value among predictions this recent
   refractory_seconds: 0.25   # minimum time between two clicks
 
 # --- Joystick scroll -----------------------------------------------
@@ -50,6 +52,7 @@ scroll:
   finger_straight_deg: 140   # index and middle count as "up" above this joint angle (180 = straight);
                              # looser than the project's 160: real fingers are rarely fully straight
   shape_grace_seconds: 0.3   # leave scroll mode after the two-finger shape is gone this long
+                             # (0.6 + 130 deg was tried: scroll became sticky, P01 preferred 0.3 + 140 deg)
   hand_lost_seconds: 0.3     # ...or the hand is gone this long
   invert: false              # set true if scrolling goes the wrong way on your Mac
 
