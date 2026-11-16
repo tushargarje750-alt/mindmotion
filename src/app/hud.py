@@ -83,6 +83,10 @@ def status_bar(engine: ActionEngine, width: int, now_s: float) -> np.ndarray:
     else:
         text(bar, "scroll: off", x, 24, 0.45, GREY)
 
+    if engine.pointer is not None:
+        colour = GREEN if status.move == "moving" else ORANGE if status.move.startswith("hold") else GREY
+        text(bar, f"cursor: {status.move}", x, 88, 0.45, colour)
+
     if now_s - status.last_action_time < 1.5 and status.last_action:
         text(bar, status.last_action.replace("_", " ").upper(), max(x + 200, width - 330), 40, 0.8, ORANGE, 2)
     if status.message:

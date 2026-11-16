@@ -17,6 +17,8 @@ The course project itself is unchanged (git tag `v1-course-project`, branch
 | Scroll | Index + middle finger up. Hold still briefly (that height = neutral), then move the fingers **up** to scroll up, **down** to scroll down. Further = faster; back to neutral = stop. Curl the fingers to finish. |
 | Arm / pause | Open palm toward the camera for 1 second (once per palm), or press **Enter in Terminal** (`q` + Enter quits) |
 
+| Move cursor (optional, `--move`) | Move your hand: the cursor follows the palm like a trackpad in the air. Slow = precise, fast = far. It stays still while you pinch or scroll. |
+
 Holding a pinch longer than 0.6 s is **not** a click.
 
 ## How it decides
@@ -58,6 +60,19 @@ is, so keep the cursor over the app you want to control, not over the app window
 screen corner = emergency stop (pyautogui failsafe, the app pauses); Ctrl+C in
 Terminal quits. macOS: allow Terminal under System Settings → Privacy & Security →
 Accessibility, or live clicks silently do nothing.
+
+## Moving the cursor with your hand (experimental)
+
+```
+python -m src.app.run_app --participant P01 --move            # dry run
+python -m src.app.run_app --participant P01 --move --live     # really moves the cursor
+```
+Off by default: without `--move` the app behaves exactly as before and you point with
+the trackpad. It is relative (hand movement moves the cursor from where it is), so
+there are no jumps; drop your hand out of view to "lift off" and reposition. Expect it
+to be fine for large targets and hard for small ones: a 30 fps webcam cannot match a
+trackpad. Tuning: `move.*` in `app.yaml` (`gain_slow`/`gain_fast` = speed,
+`min_cutoff` = steadiness, `invert_x`/`invert_y` if a direction is wrong).
 
 ## Status bar
 

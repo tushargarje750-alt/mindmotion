@@ -18,6 +18,10 @@ Design: geometry decides WHEN, the classifier decides WHETHER
   "cancel" intent) for ``toggle.hold_seconds`` arms or pauses it; so does
   the 'p' key. Nothing is ever sent to the mouse while paused.
 
+* **Move (optional, off by default).** With "move" in ``enabled_actions``
+  the cursor follows the palm like a trackpad in the air (see
+  ``pointer.py``). It stays put while pinching or scrolling.
+
 Backends: ``PyAutoGuiBackend`` really clicks/scrolls; ``DryRunBackend``
 only records what WOULD have happened (the default, for safe testing).
 """
@@ -33,6 +37,7 @@ from typing import Any
 import numpy as np
 
 from src.app.pinch import FINGERS, PinchDetector, PinchThresholds, Tap
+from src.app.pointer import PointerController
 
 BUTTON_FOR_FINGER = {"index": "left", "middle": "right"}
 ACTION_FOR_FINGER = {"index": "left_click", "middle": "right_click"}
@@ -52,9 +57,17 @@ class DryRunBackend:
 
     def __init__(self) -> None:
         self.calls: list[tuple] = []
+        self.cursor = (0.5, 0.5)     # pretend cursor, normalized screen coordinates
 
     def click(self, button: str) -> None:
         self.calls.append(("click", button))
+
+    def position(self) -> tuple[float, float]:
+        return self.cursor
+
+    def move(self, x: float, y: float) -> None:
+        self.cursor = (x, y)
+        self.calls.append(("move", x, y))
 
     def scroll(self, amount: int) -> None:
         self.calls.append(("scroll", amount))
@@ -69,6 +82,7 @@ class PyAutoGuiBackend:
         pyautogui.FAILSAFE = True   # mouse in a screen corner -> stop
         pyautogui.PAUSE = 0         # default 0.1 s pause after every call would freeze the app
         self.pyautogui = pyautogui
+        self.width, self.height = pyautogui.size()
 
     def _run(self, function, *args, **kwargs) -> None:
         try:
@@ -81,6 +95,13 @@ class PyAutoGuiBackend:
 
     def scroll(self, amount: int) -> None:
         self._run(self.pyautogui.scroll, amount)
+
+    def position(self) -> tuple[float, float]:
+        x, y = self.pyautogui.position()
+        return x / (self.width - 1), y / (self.height - 1)
+
+    def move(self, x: float, y: float) -> None:
+        self._run(self.pyautogui.moveTo, round(x * (self.width - 1)), round(y * (self.height - 1)))
 
 
 # ----------------------------------------------------------------------
@@ -143,6 +164,7 @@ class EngineStatus:
     last_action: str = ""
     last_action_time: float = -np.inf
     message: str = ""
+    move: str = "off"   # off / moving / still / hold (only when "move" is enabled)
 
 
 class ActionEngine:
@@ -166,6 +188,9 @@ class ActionEngine:
         self.palm_lowered = True      # the palm must be lowered between two toggles
         self.last_toggle = -np.inf
         self.status = EngineStatus()
+        self.pointer = PointerController(app_config["move"]) if "move" in self.enabled else None
+        self.moves = 0                # cursor moves sent (not logged one by one)
+        self.last_hold_reason: str | None = None
 
     # --- arming --------------------------------------------------------
 
@@ -173,6 +198,9 @@ class ActionEngine:
         self.status.armed = armed
         self.status.scroll = ScrollState()
         self.pending.clear()
+        if self.pointer is not None:
+            self.pointer.reset()
+            self.status.move = "off"
         self.status.message = ("ARMED" if armed else "PAUSED") + f" ({reason})"
         self.log.write(now_s, "armed" if armed else "paused", reason, mode=self.mode)
 
@@ -304,10 +332,50 @@ class ActionEngine:
         amount = -lines if settings["invert"] else lines
         return [self.act(now_s, "scroll", f"{amount:+d}", lambda: self.backend.scroll(amount))]
 
+    # --- move ----------------------------------------------------------------
+
+    def hold_reason(self, row: dict[str, float]) -> str | None:
+        """Why the cursor must stay put on this frame (None = free to move)."""
+        if self.status.scroll.active:
+            return "scrolling"
+        for finger, detector in self.detectors.items():
+            if detector.closed:              # stays closed until the fingers reopen (hysteresis)
+                return f"pinch {finger}"
+        if self.pending:
+            return "click pending"
+        # Two fingers up, the others curled = about to scroll: do not wander meanwhile.
+        straight, curled = self.cfg["scroll"]["finger_straight_deg"], self.cfg["move"]["scroll_pose_curl_deg"]
+        if row.get("hand_angle_index", 0.0) > straight and row.get("hand_angle_middle", 0.0) > straight \
+                and row.get("hand_angle_ring", 0.0) < curled and row.get("hand_angle_pinky", 0.0) < curled:
+            return "scroll pose"
+        if self.status.scroll.candidate_since is not None:
+            return "scroll starting"
+        return None
+
+    def update_pointer(self, now_s: float, position: tuple[float, float] | None,
+                       row: dict[str, float]) -> None:
+        """Move the cursor with the palm; hold it while pinching, clicking or scrolling."""
+        reason = self.hold_reason(row) if position is not None else None
+        if reason != self.last_hold_reason:
+            if reason is not None:           # logged so a test run shows what stopped the cursor
+                self.log.write(now_s, "cursor_hold", reason, mode=self.mode)
+            self.last_hold_reason = reason
+        target = self.pointer.update(now_s, position, reason is not None, self.backend.position)
+        self.status.move = self.pointer.state if reason is None else f"hold ({reason})"
+        if target is None:
+            return
+        try:
+            self.backend.move(*target)
+            self.moves += 1
+        except FailSafeTriggered:
+            self.set_armed(False, now_s, "failsafe: mouse in a screen corner")
+
     # --- one frame -----------------------------------------------------------
 
-    def update(self, now_s: float, row: dict[str, float], live_state: Any) -> list[str]:
-        """Process one frame. ``live_state`` is the LiveState from the demo's LivePredictor."""
+    def update(self, now_s: float, row: dict[str, float], live_state: Any,
+               pointer: tuple[float, float] | None = None) -> list[str]:
+        """Process one frame. ``live_state`` is the LiveState from the demo's LivePredictor;
+        ``pointer`` is the palm centre in image coordinates (only used when "move" is enabled)."""
         if live_state.predicted_now and live_state.probabilities:
             p = live_state.probabilities
             self.gate_history.append((now_s, p.get("left_click", 0.0) + p.get("right_click", 0.0)))
@@ -330,4 +398,6 @@ class ActionEngine:
             result = self.handle_click(now_s, tap)
             if result:
                 actions.append(result)
+        if self.pointer is not None and self.status.armed:
+            self.update_pointer(now_s, pointer if hand else None, row)
         return actions

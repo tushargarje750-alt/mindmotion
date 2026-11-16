@@ -3,7 +3,8 @@
 # Kept separate from config.yaml so the course project is untouched.
 # =================================================================
 
-# Actions the app may perform. Cursor movement stays on the trackpad.
+# Actions the app may perform. Cursor movement stays on the trackpad unless you
+# add "move" here (or start the app with --move): experimental, see "move:" below.
 enabled_actions: [left_click, right_click, scroll]
 
 # The app starts PAUSED. Arm/pause with the 'p' key, or by showing an
@@ -59,6 +60,26 @@ scroll:
                              #  At 0.3, P01's scrolls ended ~0.1-0.4 s after they got going)
   hand_lost_seconds: 0.5     # ...or the hand is gone this long
   invert: false              # set true if scrolling goes the wrong way on your Mac
+
+# --- Move (optional): the cursor follows the palm, like a trackpad in the air ---
+# Distances are fractions of the camera image; speeds are those per second.
+move:
+  min_cutoff: 1.0            # smoothing when the hand is still (lower = steadier but laggier)
+  beta: 15.0                 # how quickly smoothing relaxes when the hand moves fast
+  still_speed: 0.010         # hand slower than this does not move the cursor (kills tremor)
+  gain_slow: 1.6             # cursor travel (screen widths) per hand travel (image widths), slow hand
+  gain_fast: 3.2             # ...and for a fast hand: slow = precise, fast = far
+                             # (first try was 1.0 -> 4.0: P01 found the speed unpredictable)
+  speed_slow: 0.10           # hand speed where the gain starts to rise
+  speed_fast: 0.80           # hand speed where the gain reaches gain_fast
+  release_seconds: 0.15      # keep the cursor still this long after a pinch / scroll ends
+  snapback_seconds: 0.15     # when a pinch starts, step back to where the cursor was this long ago
+  scroll_pose_curl_deg: 130  # ring and little finger below this angle + index and middle up
+                             # = scroll pose: the cursor waits instead of wandering
+  max_gap_seconds: 0.3       # hand gone longer than this: start again from the current cursor
+  edge_margin: 0.006         # stay this far from the screen edges (corners = emergency stop)
+  invert_x: false            # set true if the cursor goes left when your hand goes right
+  invert_y: false            # set true if the cursor goes up when your hand goes down
 
 # --- Window --------------------------------------------------------
 window:

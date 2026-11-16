@@ -1,6 +1,7 @@
 """MindMotion gesture app: left click, right click and scroll from the webcam.
 
-Point with your trackpad as usual. Gestures do the rest:
+Point with your trackpad as usual (or add ``--move`` to move the cursor with
+your hand, experimental). Gestures do the rest:
 
 * **Left click:**  quick pinch of thumb + INDEX finger, then release
 * **Right click:** quick pinch of thumb + MIDDLE finger, then release
@@ -40,6 +41,7 @@ import numpy as np
 
 from src.app.engine import ActionEngine, ActionLog, DryRunBackend, PyAutoGuiBackend
 from src.app.hud import status_bar
+from src.app.pointer import palm_centre
 from src.app.pinch import PinchThresholds, calibration_path, default_thresholds, load_thresholds, widen
 from src.app.settings import load_app_config
 from src.calibration.gaze_mapping import load_calibration
@@ -97,7 +99,8 @@ class AppRunner:
         row = extract_frame_features(landmarks, self.config, self.gaze_calibration)
         now_s = landmarks.timestamp_ms / 1000.0
         state = self.predictor.update(landmarks.timestamp_ms, row)
-        actions = self.engine.update(now_s, row, state)
+        pointer = palm_centre(landmarks.hand) if landmarks.hand_present else None
+        actions = self.engine.update(now_s, row, state, pointer)
         if not draw:
             return None, actions
         self.info.truth = truth
@@ -151,11 +154,16 @@ def run_loop(runner: AppRunner, stream: Any, show: bool, max_frames: int | None 
             print(f"[{now_s:7.1f} s] {runner.engine.status.message}", flush=True)
 
 
-def print_summary(log: ActionLog) -> None:
+def print_summary(log: ActionLog, engine: ActionEngine | None = None) -> None:
     counts = Counter(row["event"] for row in log.rows)
     print("\nSession summary:")
-    for event in ("left_click", "right_click", "scroll", "click_rejected", "scroll_start", "armed", "paused"):
+    events = ["left_click", "right_click", "scroll", "click_rejected", "scroll_start", "armed", "paused"]
+    if engine is not None and engine.pointer is not None:
+        events.append("cursor_hold")
+    for event in events:
         print(f"  {event:15s} {counts.get(event, 0)}")
+    if engine is not None and engine.pointer is not None:
+        print(f"  {'cursor moves':15s} {engine.moves}")
     if log.path is not None:
         print(f"Log: {log.path}")
 
@@ -169,6 +177,8 @@ def main() -> int:
     parser.add_argument("--live", action="store_true", help="Really click and scroll (default: dry run).")
     parser.add_argument("--replay", default=None, help="Run on a recorded session instead of the webcam (always dry run).")
     parser.add_argument("--fast", action="store_true", help="Replay without real-time pacing.")
+    parser.add_argument("--move", action="store_true",
+                        help="Also move the cursor with your hand (experimental; default: trackpad).")
     parser.add_argument("--armed", action="store_true", help="Start ARMED instead of paused.")
     parser.add_argument("--camera", type=int, default=None, help="Camera index.")
     parser.add_argument("--config", default=None, help="Path to config.yaml.")
@@ -199,6 +209,8 @@ def main() -> int:
     gaze_calibration = load_calibration(gaze_dir, participant) if participant else None
     thresholds, source = pinch_thresholds_for(participant, app_config)
 
+    if args.move and "move" not in app_config["enabled_actions"]:
+        app_config["enabled_actions"] = [*app_config["enabled_actions"], "move"]
     mode = "live" if args.live else "dry-run"
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     log = ActionLog(project_path(app_config["paths"]["logs"]) / f"{participant or 'unknown'}_{mode}_{stamp}.csv")
@@ -213,6 +225,8 @@ def main() -> int:
     print(f"Mode: {mode.upper()}   |   {source}")
     for finger, t in thresholds.items():
         print(f"  {finger}: close < {t.close:.2f}, open > {t.open:.2f}")
+    print("Cursor: " + ("moves with your HAND (experimental)" if engine.pointer is not None
+                        else "trackpad (add --move to move it with your hand)"))
     if args.live:
         print("=" * 72)
         print("LIVE MODE: gestures will click and scroll where your cursor is.")
@@ -243,7 +257,7 @@ def main() -> int:
         stream.close()
         cv2.destroyAllWindows()
         log.close()
-    print_summary(log)
+    print_summary(log, engine)
     return 0
 
 

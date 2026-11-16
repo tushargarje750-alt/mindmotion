@@ -465,3 +465,163 @@ def test_scroll_survives_bent_fingers_but_needs_straight_ones_to_start() -> None
     for t in np.arange(4.0, 5.0, 1 / 30):                 # fingers curled: ends
         engine.update(t, curled, live("idle", 0.9))
     assert not engine.status.scroll.active
+
+
+# ----------------------------------------------------------------------
+# Move: the cursor follows the palm (optional)
+# ----------------------------------------------------------------------
+
+MOVE = APP["move"]
+
+
+def run_pointer(controller, path, start=0.0, hold=False, cursor=(0.5, 0.5)):
+    """Feed palm positions (one per frame); returns the cursor positions sent."""
+    state = {"cursor": cursor}
+    sent = []
+    for i, position in enumerate(path):
+        target = controller.update(start + i / FPS, position, hold, lambda: state["cursor"])
+        if target is not None:
+            state["cursor"] = target
+            sent.append(target)
+    return sent
+
+
+def glide(x0, x1, seconds, y=0.5):
+    return [(x, y) for x in np.linspace(x0, x1, int(seconds * FPS))]
+
+
+def test_hand_to_the_users_right_moves_the_cursor_right() -> None:
+    from src.app.pointer import PointerController
+
+    # The camera image is not mirrored: the user's right is a SMALLER image x.
+    sent = run_pointer(PointerController(MOVE), glide(0.6, 0.4, 1.0))
+    assert sent[-1][0] > 0.6 and sent[-1][1] == pytest.approx(0.5, abs=0.01)
+
+
+def test_still_hand_does_not_move_the_cursor() -> None:
+    from src.app.pointer import PointerController
+
+    rng = np.random.default_rng(0)
+    tremor = [(0.5 + rng.normal(0, 0.0003), 0.5 + rng.normal(0, 0.0003)) for _ in range(90)]
+    assert run_pointer(PointerController(MOVE), tremor) == []
+
+
+def test_fast_hand_travels_further_than_slow_hand() -> None:
+    from src.app.pointer import PointerController
+
+    rest = [(0.45, 0.5)] * 20
+    slow = run_pointer(PointerController(MOVE), glide(0.50, 0.45, 2.0) + rest, cursor=(0.2, 0.5))
+    fast = run_pointer(PointerController(MOVE), glide(0.65, 0.45, 0.25) + rest, cursor=(0.2, 0.5))
+    slow_per_unit, fast_per_unit = (slow[-1][0] - 0.2) / 0.05, (fast[-1][0] - 0.2) / 0.20
+    assert slow_per_unit == pytest.approx(MOVE["gain_slow"], rel=0.15)
+    assert fast_per_unit > 1.4 * slow_per_unit
+
+
+def test_no_jump_after_a_hold_or_when_the_hand_returns() -> None:
+    from src.app.pointer import PointerController
+
+    controller = PointerController(MOVE)
+    sent = run_pointer(controller, glide(0.6, 0.5, 1.0) + [(0.5, 0.5)] * 15)
+    resting = sent[-1]
+    # hold (pinch) while the hand drifts away, then release at the new place
+    assert run_pointer(controller, glide(0.5, 0.3, 0.5), start=2.0, hold=True, cursor=resting) == []
+    assert run_pointer(controller, [(0.3, 0.5)] * 20, start=2.5, cursor=resting) == []
+    # hand leaves the view and comes back somewhere else
+    assert run_pointer(controller, [None] * 20 + [(0.8, 0.2)] * 20, start=4.0, cursor=resting) == []
+
+
+def test_pinch_start_steps_back_to_before_the_drift() -> None:
+    from src.app.pointer import PointerController
+
+    controller = PointerController(MOVE)
+    before = run_pointer(controller, glide(0.6, 0.5, 1.0) + [(0.5, 0.5)] * 15)[-1]
+    drift = run_pointer(controller, glide(0.5, 0.49, 0.1), start=1.5, cursor=before)     # fingers closing
+    assert drift and drift[-1] != before
+    back = run_pointer(controller, [(0.49, 0.5)], start=1.6, hold=True, cursor=drift[-1])
+    assert back == [pytest.approx(before, abs=1e-6)]
+
+
+def test_cursor_stays_out_of_the_corners() -> None:
+    from src.app.pointer import PointerController
+
+    sent = run_pointer(PointerController(MOVE), glide(0.9, 0.1, 0.5) + glide(0.1, 0.1, 0.2), cursor=(0.9, 0.5))
+    assert max(x for x, _ in sent) == pytest.approx(1 - MOVE["edge_margin"])
+
+
+def move_engine():
+    backend = DryRunBackend()
+    engine = ActionEngine({**APP, "enabled_actions": [*APP["enabled_actions"], "move"]}, THRESHOLDS,
+                          backend, ActionLog(None), "dry-run")
+    engine.set_armed(True, 0.0, "test")
+    return engine, backend
+
+
+def moves(backend):
+    return [call for call in backend.calls if call[0] == "move"]
+
+
+def test_move_is_off_by_default() -> None:
+    engine, backend = make_engine()
+    for i, position in enumerate(glide(0.6, 0.4, 1.0)):
+        engine.update(i / FPS, frame_row(), live(), position)
+    assert engine.pointer is None and moves(backend) == []
+
+
+def test_engine_moves_only_when_armed() -> None:
+    engine, backend = move_engine()
+    for i, position in enumerate(glide(0.6, 0.4, 1.0)):
+        engine.update(i / FPS, frame_row(), live(), position)
+    assert len(moves(backend)) > 10 and backend.cursor[0] > 0.6
+    engine.set_armed(False, 1.0, "test")
+    count = len(moves(backend))
+    for i, position in enumerate(glide(0.4, 0.6, 1.0)):
+        engine.update(1.0 + i / FPS, frame_row(), live(), position)
+    assert len(moves(backend)) == count
+
+
+def test_cursor_holds_still_during_a_click() -> None:
+    engine, backend = move_engine()
+    for i in range(30):                                   # hand at rest
+        engine.update(i / FPS, frame_row(), live(click_probability=0.9), (0.5, 0.5))
+    # pinch while the palm drifts, then the hand rests: the cursor must not follow the
+    # drift, the click still happens, and there is no jump afterwards
+    actions, sequence = [], [0.1] * 6 + [0.6] * 20
+    for i, distance in enumerate(sequence):
+        actions += engine.update(1.0 + i / FPS, frame_row(index=distance), live(click_probability=0.9),
+                                 (0.5 - 0.004 * min(i, 6), 0.5))
+    assert [a.split()[0] for a in actions] == ["left_click"]
+    assert moves(backend) == [] and backend.cursor == (0.5, 0.5)
+
+
+def test_cursor_holds_still_while_scrolling() -> None:
+    engine, backend = move_engine()
+    for i in range(30):
+        engine.update(i / FPS, frame_row(two_fingers=True), live("scroll", 0.9), (0.5, 0.5))
+    assert engine.status.scroll.active
+    count = len(moves(backend))
+    for i in range(30):                                   # fingers and palm go up: scroll, no cursor move
+        engine.update(1.0 + i / FPS, frame_row(two_fingers=True, tip_y=0.5 - 0.004 * i),
+                      live("scroll", 0.9), (0.5, 0.5 - 0.004 * i))
+    assert len(moves(backend)) == count
+    assert any(call[0] == "scroll" for call in backend.calls)
+
+
+def test_cursor_waits_in_the_scroll_pose_and_says_why() -> None:
+    engine, backend = move_engine()
+    two_up = {**frame_row(two_fingers=True), "hand_angle_ring": 80.0, "hand_angle_pinky": 80.0}
+    open_hand = {**frame_row(two_fingers=True), "hand_angle_ring": 170.0, "hand_angle_pinky": 170.0}
+    for i, position in enumerate(glide(0.6, 0.4, 1.0)):      # two fingers up: no cursor movement
+        engine.update(i / FPS, two_up, live(), position)
+    assert moves(backend) == []
+    assert [row["detail"] for row in engine.log.rows if row["event"] == "cursor_hold"] == ["scroll pose"]
+    for i, position in enumerate(glide(0.4, 0.6, 1.0)):      # open hand: moves again
+        engine.update(1.5 + i / FPS, open_hand, live(), position)
+    assert len(moves(backend)) > 10
+
+
+def test_thumb_resting_near_a_finger_does_not_stop_the_cursor() -> None:
+    engine, backend = move_engine()
+    near = THRESHOLDS["index"].open - 0.02                   # inside the hysteresis band, never closed
+    for i, position in enumerate(glide(0.6, 0.4, 1.0)):
+        engine.update(i / FPS, frame_row(index=near, middle=near), live(), position)
+    assert len(moves(backend)) > 10
