@@ -64,15 +64,15 @@ scroll:
 # --- Move (optional): the cursor follows the palm, like a trackpad in the air ---
 # Distances are fractions of the camera image; speeds are those per second.
 move:
-  min_cutoff: 1.0            # smoothing when the hand is still (lower = steadier but laggier)
+  min_cutoff: 1.5            # smoothing when the hand is still (lower = steadier but laggier)
   beta: 15.0                 # how quickly smoothing relaxes when the hand moves fast
   still_speed: 0.010         # hand slower than this does not move the cursor (kills tremor)
-  gain_slow: 1.6             # cursor travel (screen widths) per hand travel (image widths), slow hand
-  gain_fast: 3.2             # ...and for a fast hand: slow = precise, fast = far
-                             # (first try was 1.0 -> 4.0: P01 found the speed unpredictable)
+  gain_slow: 2.0             # cursor travel (screen widths) per hand travel (image widths), slow hand
+  gain_fast: 4.0             # ...and for a fast hand: slow = precise, fast = far
+                             # (1.0 -> 4.0 felt unpredictable; 1.6 -> 3.2 did not reach the whole screen)
   speed_slow: 0.10           # hand speed where the gain starts to rise
   speed_fast: 0.80           # hand speed where the gain reaches gain_fast
-  release_seconds: 0.15      # keep the cursor still this long after a pinch / scroll ends
+  release_seconds: 0.08      # keep the cursor still this long after a pinch / scroll ends
   snapback_seconds: 0.15     # when a pinch starts, step back to where the cursor was this long ago
   scroll_pose_curl_deg: 130  # ring and little finger below this angle + index and middle up
                              # = scroll pose: the cursor waits instead of wandering
