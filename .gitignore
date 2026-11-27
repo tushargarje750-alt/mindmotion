@@ -23,3 +23,7 @@ Thumbs.db
 .vscode/
 .idea/
 data/old_*/
+
+# Demo videos are uploaded to GitHub, not committed (see docs/demo/RECORDING.md)
+docs/demo/*.mp4
+docs/demo/*.mov

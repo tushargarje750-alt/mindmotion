@@ -1,12 +1,13 @@
-# MindMotion App — gesture control (app branch)
+# MindMotion App — gesture control
 
 A small application built on top of the course project: **left click, right
 click and scroll** with hand gestures from the webcam. You point with your
-trackpad as usual; gestures do the clicking and scrolling.
+trackpad as usual (or, with `--move`, with your hand); gestures do the
+clicking and scrolling. Back to the [main README](README.md).
 
-The course project itself is unchanged (git tag `v1-course-project`, branch
-`main`). Everything here is new files on the `app` branch:
-`app.yaml`, `src/app/`, `tests/test_app.py`, this file.
+The course project itself is unchanged (git tag `v1-course-project`). The app
+only adds new files: `app.yaml`, `src/app/`, `tests/test_app.py` and this
+file (tags `v2-with-app` and `v3-with-move`).
 
 ## Gestures
 
