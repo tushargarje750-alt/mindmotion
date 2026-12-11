@@ -56,7 +56,6 @@ where it shows and logs actions but never clicks. Details and safety rules:
    behaviour),
 4. compares 8 classifiers and 7 combinations of hand, face and gaze features.
 
-The full design is in [PROJECT_SPEC.md](PROJECT_SPEC.md).
 
 ## Results
 
@@ -557,7 +556,6 @@ reports/              result tables and figures
 docs/demo/            README demo GIF and how to make the demo videos
 tests/                unit tests (run with: pytest)
 APP_README.md         how to calibrate and run the gesture app
-PROJECT_SPEC.md       the original project design
 ```
 
 Git tags: `v1-course-project` marks the course project (the study and the intent demo).
