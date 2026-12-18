@@ -1,6 +1,6 @@
 # MindMotion
 
-**[Watch the MindMotion demo (23 seconds, MP4)](docs/demo/mindmotion-screen-demo.mp4)**
+**[▶ Watch the MindMotion demo (23 seconds)](https://tushargarje750-alt.github.io/mindmotion/)**
 
 Click, right-click and scroll with hand gestures in front of an ordinary laptop webcam.
 Underneath is a pattern-recognition study: which signals (hand, face and head movement, eye
